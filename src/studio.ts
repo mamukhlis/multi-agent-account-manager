@@ -31,6 +31,7 @@ type StudioJobStatus =
   | "mengirim"
   | "berjalan"
   | "menunggu_persetujuan"
+  | "belum_video"
   | "selesai"
   | "gagal"
   | "perlu_login";
@@ -50,6 +51,9 @@ interface StudioJob {
   error: string | null;
   media: GroupMediaAttachment[];
   approval: DirectApprovalRequest | null;
+  /** Media dari balasan sebelumnya, digabung saat job dilanjutkan jadi video. */
+  baseMedia?: GroupMediaAttachment[];
+  continueCount?: number;
 }
 
 interface ReferenceImage {
@@ -80,7 +84,21 @@ function loadJobs(): StudioJob[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as StudioJob[];
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((j) => j && typeof j.id === "string").slice(0, MAX_JOBS);
+    return parsed
+      .filter((j) => j && typeof j.id === "string")
+      .map((j) =>
+        // Job lama yang "selesai" tapi hanya berisi gambar bukan sukses final.
+        j.status === "selesai" &&
+        !(j.media ?? []).some(
+          (m) =>
+            m.kind === "video" ||
+            (m.mimeType ?? "").toLowerCase().startsWith("video/") ||
+            /\.(mp4|webm|mov|m4v|mkv|avi)([?#]|$)/i.test(m.name || m.localPath || m.url || "")
+        )
+          ? { ...j, status: "belum_video" as StudioJobStatus }
+          : j
+      )
+      .slice(0, MAX_JOBS);
   } catch {
     return [];
   }
@@ -116,12 +134,53 @@ function accountStatusText(acc: AccountRecord): string {
   return parts.join(" · ");
 }
 
+const VIDEO_EXTS = [".mp4", ".webm", ".mov", ".m4v", ".mkv", ".avi"];
+const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif", ".heic", ".heif"];
+
+/**
+ * Jenis media efektif: jangan hanya percaya `kind` dari backend — file video
+ * bisa tiba sebagai kind "file"/"document" dengan ekstensi/mime video, dan
+ * sebaliknya gambar .webp harus tetap dikenali sebagai gambar.
+ */
+function effectiveMediaKind(m: GroupMediaAttachment): "video" | "image" | "other" {
+  const mime = (m.mimeType ?? "").toLowerCase();
+  if (m.kind === "video" || mime.startsWith("video/")) return "video";
+  const haystacks = [m.name ?? "", m.localPath ?? "", m.url ?? ""].map((v) =>
+    v.toLowerCase().split(/[?#]/)[0]
+  );
+  if (haystacks.some((h) => VIDEO_EXTS.some((ext) => h.endsWith(ext)))) return "video";
+  if (m.kind === "image" || mime.startsWith("image/")) return "image";
+  if (haystacks.some((h) => IMAGE_EXTS.some((ext) => h.endsWith(ext)))) return "image";
+  return "other";
+}
+
+function hasVideoMedia(media: GroupMediaAttachment[]): boolean {
+  return media.some((m) => effectiveMediaKind(m) === "video");
+}
+
+function mergeMedia(
+  base: GroupMediaAttachment[],
+  next: GroupMediaAttachment[]
+): GroupMediaAttachment[] {
+  const seen = new Set<string>();
+  const out: GroupMediaAttachment[] = [];
+  for (const m of [...base, ...next]) {
+    const key = m.localPath || m.url || m.name || "";
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    out.push(m);
+  }
+  return out;
+}
+
 /** Sinkronkan status job dari pesan asisten di snapshot backend. */
 export function syncStudioJobs(state: ManagerSnapshot): void {
   let changed = false;
   for (const job of jobs) {
     if (!job.assistantMsgId) continue;
     if (job.status === "selesai" || job.status === "gagal") continue;
+    // "belum_video" tetap disinkronkan: video susulan pada pesan yang sama
+    // (mis. follow-up async akun) harus bisa menaikkan status jadi selesai.
     const chat = (state.cueDirectChats ?? []).find(
       (c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === job.accountUuid
     );
@@ -131,6 +190,7 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
         ?.flatMap((topic) => topic.messages)
         .find((m) => m.id === job.assistantMsgId);
     if (!msg) continue;
+    const nextMedia = mergeMedia(job.baseMedia ?? [], msg.media ?? []);
     const nextStatus: StudioJobStatus =
       msg.status === "waiting_approval"
         ? "menunggu_persetujuan"
@@ -139,9 +199,12 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
           : msg.status === "error"
             ? "gagal"
             : msg.status === "done"
-              ? "selesai"
+              ? // Selesai hanya bila file video benar-benar tiba; gambar diam
+                // saja berarti tugas belum tuntas.
+                hasVideoMedia(nextMedia)
+                ? "selesai"
+                : "belum_video"
               : "berjalan";
-    const nextMedia = msg.media ?? [];
     if (
       job.status !== nextStatus ||
       job.replyText !== (msg.content ?? "") ||
@@ -160,7 +223,7 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
   if (changed) saveJobs();
 }
 
-function statusLabel(status: StudioJobStatus): string {
+function statusLabel(status: StudioJobStatus, job?: StudioJob): string {
   switch (status) {
     case "mengirim":
       return t("Sending…");
@@ -168,6 +231,10 @@ function statusLabel(status: StudioJobStatus): string {
       return t("Generating…");
     case "menunggu_persetujuan":
       return t("Waiting for your approval");
+    case "belum_video":
+      return job && job.media.some((m) => effectiveMediaKind(m) === "image")
+        ? t("Image only — not a video yet")
+        : t("No video yet");
     case "selesai":
       return t("Done");
     case "perlu_login":
@@ -178,7 +245,7 @@ function statusLabel(status: StudioJobStatus): string {
 }
 
 function mediaHtml(media: GroupMediaAttachment[]): string {
-  const items = media.filter((m) => m.kind === "video" || m.kind === "image");
+  const items = media.filter((m) => effectiveMediaKind(m) !== "other");
   if (items.length === 0) return "";
   return `<div class="studio-media-grid">${items
     .map((m) => {
@@ -186,7 +253,7 @@ function mediaHtml(media: GroupMediaAttachment[]): string {
       const saveBtn = m.localPath
         ? `<button class="mini-btn" data-media-save-cache="${escapeHtml(m.localPath)}" data-media-save-name="${name}" type="button">${escapeHtml(t("Save"))}</button>`
         : "";
-      if (m.kind === "video") {
+      if (effectiveMediaKind(m) === "video") {
         const src = m.localPath
           ? `data-cache-file="${escapeHtml(m.localPath)}"`
           : `src="${escapeHtml(m.url)}"`;
@@ -225,24 +292,30 @@ function jobHtml(job: StudioJob): string {
     job.replyText.trim() && job.status !== "berjalan" && job.status !== "mengirim"
       ? `<div class="studio-job-reply">${escapeHtml(job.replyText.trim())}</div>`
       : "";
+  const continueHtml =
+    job.status === "belum_video"
+      ? `<div class="studio-continue-note">${escapeHtml(t("The account stopped at a still image. Continue this job so the same account animates it into a real video file."))}</div>`
+      : "";
   const errorHtml =
-    (job.status === "gagal" || job.status === "perlu_login") && job.error
+    (job.status === "gagal" || job.status === "perlu_login" || job.status === "belum_video") && job.error
       ? `<div class="studio-job-error">${escapeHtml(tBackend(job.error))}</div>`
       : "";
   return `
     <article class="studio-job status-${job.status}">
       <header class="studio-job-head">
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
-        <span class="studio-job-status">${escapeHtml(statusLabel(job.status))}</span>
+        <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
       <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${job.durationSec}s${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
       ${mediaHtml(job.media)}
+      ${continueHtml}
       ${approvalHtml}
       ${reply}
       ${errorHtml}
       <div class="studio-job-ops">
         ${running && job.assistantMsgId ? `<button class="mini-link-btn" data-studio-cancel="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Stop"))}</button>` : ""}
+        ${job.status === "belum_video" ? `<button class="mini-btn" data-studio-continue="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Continue into video"))}</button>` : ""}
         ${!running ? `<button class="mini-link-btn" data-studio-delete="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Remove from history"))}</button>` : ""}
       </div>
     </article>`;
@@ -320,7 +393,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
         <section class="studio-gallery">
           <div class="studio-gallery-head">
             <h2 class="studio-title">${escapeHtml(t("Results"))}</h2>
-            ${jobs.some((j) => j.status === "selesai" || j.status === "gagal") ? `<button class="mini-link-btn" id="studio-clear-finished" type="button">${escapeHtml(t("Clear finished"))}</button>` : ""}
+            ${jobs.some((j) => j.status === "selesai" || j.status === "gagal" || j.status === "belum_video") ? `<button class="mini-link-btn" id="studio-clear-finished" type="button">${escapeHtml(t("Clear finished"))}</button>` : ""}
           </div>
           ${
             jobs.length === 0
@@ -334,7 +407,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
 
 function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference">): string {
   const lines = [
-    "Buatkan video untuk saya dengan ketentuan berikut:",
+    "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
     `- Rasio aspek: ${job.ratio}`,
     `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
@@ -345,9 +418,22 @@ function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | 
     );
   }
   lines.push(
-    "Hasil akhirnya kirimkan sebagai file video di percakapan ini. Kalau kamu hanya bisa membuat gambar, kirim gambarnya dan jelaskan singkat alasannya."
+    "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini.",
+    "Gambar diam (termasuk .webp/.png/.jpg) BUKAN hasil akhir. Kalau kamu membuat gambar sebagai langkah antara (mis. frame awal), lanjutkan sendiri dalam tugas yang sama sampai gambar itu menjadi video dan file videonya terkirim.",
+    "Jangan berhenti di tengah dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai. Persetujuan sistem yang memang muncul dari aplikasi tetap akan saya putuskan sendiri."
   );
   return lines.join("\n");
+}
+
+function buildContinueCommand(job: StudioJob): string {
+  return [
+    "Lanjutkan tugas video sebelumnya sampai tuntas.",
+    `Prompt awal: ${job.prompt}`,
+    `- Rasio aspek: ${job.ratio}`,
+    `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
+    "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan.",
+    "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini. Jangan kirim gambar diam lagi sebagai hasil akhir, jangan berhenti di tengah, dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai.",
+  ].join("\n");
 }
 
 async function fileToReference(file: File): Promise<ReferenceImage> {
@@ -457,6 +543,12 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
         });
     });
   });
+  root.querySelectorAll<HTMLButtonElement>("[data-studio-continue]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const job = jobs.find((j) => j.id === btn.dataset.studioContinue);
+      if (job) void continueJob(job, state, host);
+    });
+  });
   root.querySelectorAll<HTMLButtonElement>("[data-studio-delete]").forEach((btn) => {
     btn.addEventListener("click", () => {
       jobs = jobs.filter((j) => j.id !== btn.dataset.studioDelete);
@@ -465,7 +557,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     });
   });
   root.querySelector<HTMLButtonElement>("#studio-clear-finished")?.addEventListener("click", () => {
-    jobs = jobs.filter((j) => j.status !== "selesai" && j.status !== "gagal");
+    jobs = jobs.filter((j) => j.status !== "selesai" && j.status !== "gagal" && j.status !== "belum_video");
     saveJobs();
     host.rerender();
   });
@@ -552,6 +644,60 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     syncStudioJobs(next);
   } catch (err) {
     job.status = "gagal";
+    job.error = String(err);
+    saveJobs();
+  } finally {
+    dispatching = false;
+    host.rerender();
+  }
+}
+
+async function continueJob(job: StudioJob, state: ManagerSnapshot, host: StudioHost): Promise<void> {
+  if (dispatching || job.status !== "belum_video") return;
+  const account = museAccounts(state).find((a) => a.uuid === job.accountUuid);
+  if (!account || account.authState !== "authenticated") {
+    formError = t("This Muse account is not logged in yet. Log in from the sidebar, then try again.");
+    host.rerender();
+    return;
+  }
+  const knownMsgIds = new Set(
+    (state.cueDirectChats ?? [])
+      .find((c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === account.uuid)
+      ?.messages.map((m) => m.id) ?? []
+  );
+  job.baseMedia = job.media;
+  job.continueCount = (job.continueCount ?? 0) + 1;
+  job.status = "mengirim";
+  job.error = null;
+  job.approval = null;
+  dispatching = true;
+  formError = "";
+  saveJobs();
+  host.rerender();
+  try {
+    const next = await invoke<ManagerSnapshot>("send_direct_message", {
+      providerId: "muse",
+      uuid: account.uuid,
+      content: buildContinueCommand(job),
+    });
+    const chat = (next.cueDirectChats ?? []).find(
+      (c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === account.uuid
+    );
+    const assistantMsg = [...(chat?.messages ?? [])]
+      .reverse()
+      .find((m) => m.role === "assistant" && !knownMsgIds.has(m.id));
+    if (assistantMsg) {
+      job.assistantMsgId = assistantMsg.id;
+      job.status = "berjalan";
+    } else {
+      job.status = "belum_video";
+      job.error = t("The command was sent but its reply could not be tracked. Check the account chat.");
+    }
+    saveJobs();
+    host.applySnapshot(next);
+    syncStudioJobs(next);
+  } catch (err) {
+    job.status = "belum_video";
     job.error = String(err);
     saveJobs();
   } finally {

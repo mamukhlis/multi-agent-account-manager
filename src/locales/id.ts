@@ -1850,4 +1850,8 @@ export const indonesian = {
   "Write a prompt first.": "Tulis prompt dulu.",
   "This Muse account is not logged in yet. Log in from the sidebar, then try again.": "Akun Muse ini belum login. Login dulu dari sidebar, lalu coba lagi.",
   "The command was sent but its reply could not be tracked. Check the account chat.": "Perintah terkirim tetapi balasannya tidak bisa dilacak. Periksa chat akun tersebut.",
+  "Image only — not a video yet": "Baru gambar — belum video",
+  "No video yet": "Belum ada video",
+  "Continue into video": "Lanjutkan jadi video",
+  "The account stopped at a still image. Continue this job so the same account animates it into a real video file.": "Akun berhenti di gambar diam. Lanjutkan job ini agar akun yang sama menganimasikannya menjadi file video sungguhan.",
 } as const;

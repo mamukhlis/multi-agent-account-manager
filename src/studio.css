@@ -184,6 +184,7 @@
 .studio-job.status-mengirim .studio-job-status {
   color: var(--wx-accent, #d8f651);
 }
+.studio-job.status-belum_video .studio-job-status,
 .studio-job.status-menunggu_persetujuan .studio-job-status,
 .studio-job.status-perlu_login .studio-job-status {
   color: #ffc46b;
@@ -257,4 +258,11 @@
   margin-top: 8px;
   display: flex;
   gap: 12px;
+}
+
+.studio-continue-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-top: 10px;
+  opacity: 0.85;
 }
