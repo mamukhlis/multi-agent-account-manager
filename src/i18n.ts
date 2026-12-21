@@ -1,17 +1,25 @@
 import { english } from "./locales/en";
+import { indonesian } from "./locales/id";
 
-export type AppLanguage = "zh-CN" | "en";
+export type AppLanguage = "id" | "zh-CN" | "en";
 
-const LANGUAGE_STORAGE_KEY = "maam_language";
-const translations: Readonly<Record<string, string>> = english;
+const LANGUAGE_STORAGE_KEY = "studio_kita_language";
+const LEGACY_LANGUAGE_STORAGE_KEY = "maam_language";
+const translations: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  en: english,
+  id: indonesian,
+};
 
 function loadLanguage(): AppLanguage {
   try {
-    const saved = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    if (saved === "zh-CN" || saved === "en") return saved;
+    const saved =
+      localStorage.getItem(LANGUAGE_STORAGE_KEY) ??
+      localStorage.getItem(LEGACY_LANGUAGE_STORAGE_KEY);
+    if (saved === "id" || saved === "zh-CN" || saved === "en") return saved;
   } catch {
   }
-  return /^zh(?:-|$)/i.test(navigator.language) ? "zh-CN" : "en";
+  // Studio Kita: Bahasa Indonesia adalah bahasa bawaan.
+  return "id";
 }
 
 let language = loadLanguage();
@@ -50,13 +58,19 @@ function interpolate(message: string, values: MessageValue[]): string {
   );
 }
 
+function translate(source: string): string {
+  const table = translations[language];
+  return table && Object.hasOwn(table, source) ? table[source] : source;
+}
+
 export function t(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? translations[source] : source;
-  return interpolate(message, values);
+  return interpolate(translate(source), values);
 }
 
 export function tHtml(source: string, ...values: MessageValue[]): string {
-  const message = language === "en" && Object.hasOwn(translations, source) ? escapeHtml(translations[source]) : source;
+  const table = translations[language];
+  const message =
+    table && Object.hasOwn(table, source) ? escapeHtml(table[source]) : source;
   return interpolate(message, values);
 }
 
@@ -516,12 +530,16 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
 ];
 
 export function tBackend(source: string): string {
-  if (language !== "en" || !source || !CJK_RE.test(source)) {
+  if ((language !== "en" && language !== "id") || !source || !CJK_RE.test(source)) {
     return source;
   }
   const trimmed = source.trim();
-  if (Object.hasOwn(translations, trimmed)) {
-    return translations[trimmed];
+  const table = translations[language];
+  if (table && Object.hasOwn(table, trimmed)) {
+    return table[trimmed];
+  }
+  if (language === "id") {
+    return source;
   }
   if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
     return BACKEND_EXACT_EN[trimmed];

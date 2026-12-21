@@ -120,8 +120,8 @@ impl SessionManager {
     #[cfg(desktop)]
     if let Some(main_win) = app.get_window("main") {
       let title = match group_name {
-        Some(name) if !name.trim().is_empty() => format!("{APP_TITLE} · 群聊 · {}", name.trim()),
-        _ => format!("{APP_TITLE} · 群聊"),
+        Some(name) if !name.trim().is_empty() => format!("{APP_TITLE} · Chat grup · {}", name.trim()),
+        _ => format!("{APP_TITLE} · Chat grup"),
       };
       let _ = main_win.set_title(&title);
     }
