@@ -51,6 +51,7 @@ if (typeof window !== "undefined") {
   });
 }
 import "./styles.css";
+import { bindStudioEvents, renderStudioStage } from "./studio";
 import {
   attachLiquidLens,
   animateModalMorphClose,
@@ -3514,6 +3515,7 @@ function computeDesktopOverlayShouldHide(): boolean {
   return (
     modal.kind !== "none" ||
     hasActiveExtensionModal() ||
+    desktopTab === "studio" ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
     !isDesktopSplitLeftVisible()
   );
@@ -5047,6 +5049,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         ${renderAppLogoSvg("glass-topbar-brand-img")}
         <span class="glass-topbar-title">${tHtml("叠号")}</span>
         <div class="lg-topbar-nav-chips">
+          <button class="lg-topbar-chip ${desktopTab === "studio" ? "active" : ""}" data-desktop-tab="studio" type="button">${escapeHtml(t("Studio"))}</button>
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
           <button class="lg-topbar-chip ${desktopTab === "notes" ? "active" : ""}" data-desktop-tab="notes" type="button">${tHtml("笔记本")}</button>
           ${extTabsHtml}
@@ -5951,7 +5954,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   let bodyHtml = "";
   if (extTab && extCtx) {
     bodyHtml = extTab.renderList(extCtx);
-  } else if (desktopTab === "chats") {
+  } else if (desktopTab === "chats" || desktopTab === "studio") {
     bodyHtml = renderDesktopChatsTab(state, desktopSearchQuery);
   } else if (desktopTab === "contacts") {
     bodyHtml = renderDesktopContactsTab(state, provider, desktopSearchQuery);
@@ -6350,6 +6353,9 @@ function renderDesktopStageArea(
   provider: ProviderInfo,
   isGroupsView: boolean
 ): string {
+  if (desktopTab === "studio") {
+    return renderStudioStage(state);
+  }
   const extTab = findDesktopExtensionTab(desktopTab);
   if (extTab) {
     const extCtx = buildDesktopExtensionContext(state);
@@ -17185,6 +17191,7 @@ function render(): void {
     "group-chat-input",
     "group-search-input",
     "cue-direct-input",
+    "studio-prompt",
     "direct-search-input",
     "cue-token-input",
     "gemini-cookie-input",
@@ -18018,6 +18025,12 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+  bindStudioEvents(state, {
+    rerender: rerenderPreservingScroll,
+    applySnapshot: (next) => {
+      acceptSnapshot(next);
+    },
+  });
   const openAccountModal = async () => {
     if (modal.kind !== "none") return;
     const acct = snapshot?.cloudAccount;
