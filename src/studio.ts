@@ -20,6 +20,7 @@ import type {
   GroupMediaAttachment,
   ManagerSnapshot,
 } from "./types";
+import { STUDIO_STYLES, STUDIO_STYLE_GROUPS } from "./studio-styles";
 import "./studio.css";
 
 export interface StudioHost {
@@ -44,6 +45,8 @@ interface StudioJob {
   ratio: string;
   durationSec: number;
   hasReference: boolean;
+  styleName?: string;
+  styleNote?: string;
   createdAtMs: number;
   status: StudioJobStatus;
   assistantMsgId: string | null;
@@ -69,7 +72,7 @@ interface ReferenceImage {
 const JOBS_STORAGE_KEY = "studio_kita_jobs_v1";
 const MAX_JOBS = 60;
 const RATIOS = ["9:16", "16:9", "1:1"] as const;
-const DURATIONS = [4, 6, 8, 10] as const;
+const DURATIONS = [4, 6, 8, 10, 15, 20, 30] as const;
 
 let jobs: StudioJob[] = loadJobs();
 let selectedUuid = "";
@@ -78,6 +81,9 @@ let durationSec = 6;
 let promptDraft = "";
 let reference: ReferenceImage | null = null;
 let formError = "";
+let selectedStyleName = "";
+let styleSearch = "";
+let styleGroupFilter = "";
 let dispatching = false;
 
 function loadJobs(): StudioJob[] {
@@ -341,7 +347,7 @@ function jobHtml(job: StudioJob): string {
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
-      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${job.durationSec}s${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
+      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${job.durationSec}s${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
       ${mediaHtml(job.media)}
       ${continueHtml}
@@ -354,6 +360,57 @@ function jobHtml(job: StudioJob): string {
         ${!running ? `<button class="mini-link-btn" data-studio-delete="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Remove from history"))}</button>` : ""}
       </div>
     </article>`;
+}
+
+function selectedStyle() {
+  return STUDIO_STYLES.find((st) => st.name === selectedStyleName) ?? null;
+}
+
+function styleGridHtml(): string {
+  const q = styleSearch.trim().toLowerCase();
+  const list = STUDIO_STYLES.filter(
+    (st) =>
+      (!styleGroupFilter || st.group === styleGroupFilter) &&
+      (!q || st.name.toLowerCase().includes(q))
+  );
+  if (list.length === 0) {
+    return `<div class="studio-empty-note">${escapeHtml(t("No styles match your search."))}</div>`;
+  }
+  return list
+    .map(
+      (st) => `
+      <button class="studio-style-card ${st.name === selectedStyleName ? "active" : ""}" data-studio-style="${escapeHtml(st.name)}" type="button" aria-pressed="${st.name === selectedStyleName}">
+        <img src="${escapeHtml(st.thumb)}" alt="${escapeHtml(st.name)}" loading="lazy" />
+        <span class="studio-style-name">${escapeHtml(st.name)}</span>
+        <span class="studio-style-group">${escapeHtml(st.group)}</span>
+        ${st.note ? `<span class="studio-style-note">${escapeHtml(st.note)}</span>` : ""}
+        ${st.name === selectedStyleName ? `<span class="studio-style-check">${escapeHtml(t("Selected"))}</span>` : ""}
+      </button>`
+    )
+    .join("");
+}
+
+function styleCatalogHtml(): string {
+  const style = selectedStyle();
+  return `
+      <section class="studio-panel studio-catalog">
+        <h2 class="studio-title">${escapeHtml(t("Animation Style Catalog"))}</h2>
+        <div class="studio-catalog-top">
+          <button class="studio-seg-btn studio-free-btn ${style ? "" : "active"}" id="studio-style-free" type="button">${escapeHtml(t("Free / let the AI decide"))}</button>
+          <span class="studio-model-status">${escapeHtml(style ? t("Selected style: {0}", style.name) : t("No catalog style selected."))}</span>
+        </div>
+        <input id="studio-style-search" class="studio-select studio-style-search" type="search" placeholder="${escapeHtml(t("Search styles, e.g. needle, anime, clay…"))}" value="${escapeHtml(styleSearch)}" aria-label="${escapeHtml(t("Search styles, e.g. needle, anime, clay…"))}" />
+        <div class="studio-seg studio-style-filters" role="group" aria-label="${escapeHtml(t("Animation Style Catalog"))}">
+          <button class="studio-seg-btn ${styleGroupFilter === "" ? "active" : ""}" data-studio-style-group="" type="button">${escapeHtml(t("All"))}</button>
+          ${STUDIO_STYLE_GROUPS.map(
+            (g) =>
+              `<button class="studio-seg-btn ${styleGroupFilter === g ? "active" : ""}" data-studio-style-group="${g}" type="button">${g}</button>`
+          ).join("")}
+        </div>
+        <p class="studio-note">${escapeHtml(t("50 styles. Click a card to select it; click again to clear."))}</p>
+        <div class="studio-style-grid" id="studio-style-grid">${styleGridHtml()}</div>
+        <p class="studio-note">${escapeHtml(t("Style catalog source: @ai.withphil"))}</p>
+      </section>`;
 }
 
 export function renderStudioStage(state: ManagerSnapshot): string {
@@ -398,6 +455,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           ${modelField}
           <label class="studio-label" for="studio-prompt">${escapeHtml(t("Prompt"))}</label>
           <textarea id="studio-prompt" class="studio-prompt" rows="5" placeholder="${escapeHtml(t("Describe the scene you want…"))}">${escapeHtml(promptDraft)}</textarea>
+          <div class="studio-model-status">${escapeHtml(selectedStyle() ? t("Selected style: {0}", selectedStyle()!.name) : t("No catalog style selected."))}</div>
           <div class="studio-row">
             <div class="studio-field">
               <span class="studio-label">${escapeHtml(t("Aspect ratio"))}</span>
@@ -437,16 +495,27 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           }
         </section>
       </div>
+      <div class="studio-catalog-wrap">${styleCatalogHtml()}</div>
     </main>`;
 }
 
-function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference">): string {
+function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote">): string {
   const lines = [
     "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
     `- Rasio aspek: ${job.ratio}`,
     `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
   ];
+  if (job.styleName) {
+    lines.push(
+      `- Gaya visual WAJIB: ${job.styleName}${job.styleNote ? ` (${job.styleNote})` : ""}. Terapkan gaya animasi ini secara konsisten di seluruh video, dari frame pertama sampai terakhir; jangan berganti gaya di tengah.`
+    );
+  }
+  if (job.durationSec > 10) {
+    lines.push(
+      `- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan semuanya menjadi satu file video akhir sebelum dikirim; jangan kirim segmen-segmen terpisah sebagai hasil akhir.`
+    );
+  }
   if (job.hasReference) {
     lines.push(
       "- Gambar terlampir adalah referensi/frame awal: gunakan sebagai acuan visual dan titik awal adegan."
@@ -466,6 +535,12 @@ function buildContinueCommand(job: StudioJob): string {
     `Prompt awal: ${job.prompt}`,
     `- Rasio aspek: ${job.ratio}`,
     `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
+    ...(job.styleName
+      ? [`- Gaya visual WAJIB: ${job.styleName}${job.styleNote ? ` (${job.styleNote})` : ""}. Terapkan gaya animasi ini secara konsisten di seluruh video.`]
+      : []),
+    ...(job.durationSec > 10
+      ? [`- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan menjadi satu file video akhir sebelum dikirim; jangan kirim segmen terpisah sebagai hasil akhir.`]
+      : []),
     "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan.",
     "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini. Jangan kirim gambar diam lagi sebagai hasil akhir, jangan berhenti di tengah, dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai.",
   ].join("\n");
@@ -530,6 +605,32 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
   root.querySelector<HTMLButtonElement>("#studio-reference-remove")?.addEventListener("click", () => {
     reference = null;
     host.rerender();
+  });
+
+  root.querySelector<HTMLInputElement>("#studio-style-search")?.addEventListener("input", (ev) => {
+    styleSearch = (ev.currentTarget as HTMLInputElement).value;
+    const grid = root.querySelector<HTMLElement>("#studio-style-grid");
+    if (grid) grid.innerHTML = styleGridHtml();
+  });
+  root.addEventListener("click", (ev) => {
+    const target = ev.target as HTMLElement;
+    const card = target.closest<HTMLButtonElement>("[data-studio-style]");
+    if (card) {
+      const name = card.dataset.studioStyle ?? "";
+      selectedStyleName = selectedStyleName === name ? "" : name;
+      host.rerender();
+      return;
+    }
+    const filter = target.closest<HTMLButtonElement>("[data-studio-style-group]");
+    if (filter) {
+      styleGroupFilter = filter.dataset.studioStyleGroup ?? "";
+      host.rerender();
+      return;
+    }
+    if (target.closest("#studio-style-free")) {
+      selectedStyleName = "";
+      host.rerender();
+    }
   });
 
   root.querySelector<HTMLButtonElement>("#studio-generate-btn")?.addEventListener("click", () => {
@@ -626,6 +727,8 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     ratio,
     durationSec,
     hasReference: Boolean(reference),
+    styleName: selectedStyle()?.name,
+    styleNote: selectedStyle()?.note || undefined,
     createdAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
