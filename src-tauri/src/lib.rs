@@ -1341,7 +1341,7 @@ async fn set_app_language(
     return Err("Only the account manager can change the app language".to_string());
   }
   let english = match language.as_str() {
-    "en" => true,
+    "en" | "id" => true,
     "zh-CN" => false,
     _ => return Err("Unsupported app language".to_string()),
   };
@@ -1349,10 +1349,12 @@ async fn set_app_language(
 
   #[cfg(desktop)]
   {
-    let (toggle, quit, tooltip) = if english {
-      ("Show / Hide Window", "Quit 叠号", "叠号 · AI Account Manager")
+    let (toggle, quit, tooltip) = if language == "id" {
+      ("Tampilkan / Sembunyikan Jendela", "Keluar Studio Kita", "Studio Kita · Multi Akun Muse")
+    } else if english {
+      ("Show / Hide Window", "Quit Studio Kita", "Studio Kita · Muse Account Manager")
     } else {
-      ("显示 / 隐藏窗口", "退出叠号", "叠号 · AI 助手账号切换器")
+      ("显示 / 隐藏窗口", "退出 Studio Kita", "Studio Kita · AI 助手账号切换器")
     };
     let items = app.state::<TrayItems>();
     items.toggle.set_text(toggle).map_err(|err| err.to_string())?;
@@ -3451,24 +3453,24 @@ fn resolve_default_app_data_dir() -> Option<std::path::PathBuf> {
       std::path::PathBuf::from(home)
         .join("Library")
         .join("Application Support")
-        .join("com.ldjx.accountmanager")
+        .join("com.studiokita.app")
     });
   }
   #[cfg(windows)]
   {
     return std::env::var_os("APPDATA")
-      .map(|appdata| std::path::PathBuf::from(appdata).join("com.ldjx.accountmanager"));
+      .map(|appdata| std::path::PathBuf::from(appdata).join("com.studiokita.app"));
   }
   #[cfg(all(not(target_os = "macos"), not(windows)))]
   {
     if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-      return Some(std::path::PathBuf::from(xdg).join("com.ldjx.accountmanager"));
+      return Some(std::path::PathBuf::from(xdg).join("com.studiokita.app"));
     }
     std::env::var_os("HOME").map(|home| {
       std::path::PathBuf::from(home)
         .join(".local")
         .join("share")
-        .join("com.ldjx.accountmanager")
+        .join("com.studiokita.app")
     })
   }
 }
@@ -3595,9 +3597,9 @@ pub fn run() {
         use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
         use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-        let toggle_item = MenuItem::with_id(app, "tray_toggle", "显示 / 隐藏窗口", true, None::<&str>)?;
+        let toggle_item = MenuItem::with_id(app, "tray_toggle", "Tampilkan / Sembunyikan Jendela", true, None::<&str>)?;
         let sep_item = PredefinedMenuItem::separator(app)?;
-        let quit_item = MenuItem::with_id(app, "tray_quit", "退出叠号", true, None::<&str>)?;
+        let quit_item = MenuItem::with_id(app, "tray_quit", "Keluar Studio Kita", true, None::<&str>)?;
         let tray_menu = Menu::with_items(app, &[&toggle_item, &sep_item, &quit_item])?;
         let tray_icon = match app.default_window_icon().cloned() {
           Some(icon) => icon,
@@ -3606,7 +3608,7 @@ pub fn run() {
         let _tray = TrayIconBuilder::with_id("main-tray")
           .icon(tray_icon)
           .menu(&tray_menu)
-          .tooltip("叠号 · AI 助手账号切换器")
+          .tooltip("Studio Kita · Multi Akun Muse")
           .show_menu_on_left_click(false)
           .on_menu_event(|app_handle, event| match event.id().as_ref() {
             "tray_toggle" => SessionManager::toggle_main_window(app_handle),
