@@ -1,0 +1,14 @@
+Studio Kita
+Copyright 2026 Andro
+
+Studio Kita adalah fork dari Multi-Agent Account Manager (叠号)
+oleh ldjx7: https://github.com/ldjx7/multi-agent-account-manager
+(basis v0.9.7, commit 8cf641e8b2cb18c2cab999b625f4615d7d0fb69f).
+
+Produk ini menyertakan perangkat lunak yang dikembangkan oleh
+ldjx7 dan kontributor Multi-Agent Account Manager, berlisensi
+Apache License, Version 2.0. Salinan lisensi ada di berkas LICENSE.
+
+Perubahan pada fork ini (Fase 0): identitas aplikasi Studio Kita,
+sidebar hanya multi akun Muse, bahasa UI Bahasa Indonesia, dan
+workflow build Windows tambahan.
