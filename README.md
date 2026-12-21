@@ -1,3 +1,16 @@
+# Studio Kita
+
+> **Catatan fork.** Studio Kita adalah fork pribadi dari
+> [ldjx7/multi-agent-account-manager](https://github.com/ldjx7/multi-agent-account-manager)
+> v0.9.7, berlisensi Apache-2.0 (lihat `LICENSE` dan `NOTICE`).
+> Perbedaan Fase 0: nama aplikasi Studio Kita, sidebar hanya multi akun
+> Muse (layanan non-Muse disembunyikan dari UI, kode protokolnya tetap),
+> bahasa UI Bahasa Indonesia, dan workflow build Windows
+> (`.github/workflows/build-windows.yml`). Dokumentasi upstream di bawah
+> ini dipertahankan apa adanya sebagai referensi.
+
+---
+
 # 叠号（Multi-Agent Account Manager）
 
 **简体中文** | [English](README.en.md)
