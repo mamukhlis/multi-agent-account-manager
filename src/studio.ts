@@ -43,7 +43,9 @@ interface StudioJob {
   accountName: string;
   prompt: string;
   ratio: string;
-  durationSec: number;
+  /** null = durasi menyesuaikan storyboard. */
+  durationSec: number | null;
+  durationLabel?: string;
   hasReference: boolean;
   styleName?: string;
   styleNote?: string;
@@ -71,13 +73,15 @@ interface ReferenceImage {
 
 const JOBS_STORAGE_KEY = "studio_kita_jobs_v1";
 const MAX_JOBS = 60;
-const RATIOS = ["9:16", "16:9", "1:1"] as const;
-const DURATIONS = [4, 6, 8, 10, 15, 20, 30] as const;
+const RATIOS = ["9:16", "16:9", "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "21:9"] as const;
+const DURATIONS = [4, 6, 8, 10, 15, 20, 30, 45, 60, 75, 90] as const;
 
 let jobs: StudioJob[] = loadJobs();
 let selectedUuid = "";
 let ratio: string = "9:16";
-let durationSec = 6;
+/** null = pilihan "Menyesuaikan storyboard". */
+let durationSec: number | null = 6;
+let previewScenes: string[] | null = null;
 let promptDraft = "";
 let reference: ReferenceImage | null = null;
 let formError = "";
@@ -347,7 +351,7 @@ function jobHtml(job: StudioJob): string {
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
-      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${job.durationSec}s${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
+      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
       ${mediaHtml(job.media)}
       ${continueHtml}
@@ -360,6 +364,77 @@ function jobHtml(job: StudioJob): string {
         ${!running ? `<button class="mini-link-btn" data-studio-delete="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Remove from history"))}</button>` : ""}
       </div>
     </article>`;
+}
+
+function durationLabel(sec: number | null): string {
+  return sec === null ? t("Match storyboard") : t("{0} seconds", sec);
+}
+
+/**
+ * Urai prompt storyboard menjadi adegan-adegan, murni lokal (tanpa akun,
+ * tanpa kuota). Penanda yang dikenali di awal baris: "Adegan 1", "Scene 1",
+ * "Shot 1", "Panel 1", atau penomoran "1." / "1)". Tanpa penanda, paragraf
+ * yang dipisah baris kosong menjadi adegan; tanpa keduanya, seluruh prompt
+ * adalah satu adegan utuh.
+ */
+function parseStoryboard(prompt: string): string[] {
+  const marker =
+    /^\s*(?:[-*#>]+\s*)?(?:(?:adegan|scene|shot|panel)\s*(?:ke[-\s]?)?\d+\s*[:.\-\u2013)]?\s*|\d+\s*[.)]\s+)/i;
+  const scenes: string[] = [];
+  let current: string[] = [];
+  let sawMarker = false;
+  for (const line of prompt.replace(/\r\n?/g, "\n").split("\n")) {
+    const m = line.match(marker);
+    if (m) {
+      sawMarker = true;
+      if (current.join("\n").trim()) scenes.push(current.join("\n").trim());
+      current = [line.slice(m[0].length)];
+    } else {
+      current.push(line);
+    }
+  }
+  if (current.join("\n").trim()) scenes.push(current.join("\n").trim());
+  if (sawMarker) return scenes.length ? scenes : [prompt.trim()];
+  const paragraphs = prompt
+    .split(/\n\s*\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  return paragraphs.length ? paragraphs : [prompt.trim()];
+}
+
+function storyboardPreviewHtml(): string {
+  if (!previewScenes) return "";
+  const style = selectedStyle();
+  const meta = `${escapeHtml(ratio)} \u00b7 ${escapeHtml(durationLabel(durationSec))}`;
+  const cards = previewScenes
+    .map(
+      (scene, i) => `
+      <article class="studio-scene-card">
+        <div class="studio-scene-visual">
+          ${style ? `<img src="${escapeHtml(style.thumb)}" alt="${escapeHtml(style.name)}" loading="lazy" />` : `<span class="studio-scene-visual-empty">${escapeHtml(ratio)}</span>`}
+          <span class="studio-scene-badge">${escapeHtml(t("Text preview"))}</span>
+        </div>
+        <div class="studio-scene-body">
+          <div class="studio-scene-head">${escapeHtml(t("Scene {0}", i + 1))}</div>
+          <p class="studio-scene-text">${escapeHtml(scene)}</p>
+          <div class="studio-job-meta">${meta}${style ? ` \u00b7 ${escapeHtml(t("Visual style"))}: ${escapeHtml(style.name)}` : ` \u00b7 ${escapeHtml(t("No catalog style selected."))}`}</div>
+        </div>
+      </article>`
+    )
+    .join("");
+  return `
+          <section class="studio-preview" aria-label="${escapeHtml(t("Storyboard Preview"))}">
+            <div class="studio-gallery-head">
+              <h3 class="studio-preview-title">${escapeHtml(t("Storyboard Preview"))}</h3>
+              <span class="studio-job-meta">${escapeHtml(t("{0} scenes", previewScenes.length))}</span>
+            </div>
+            <p class="studio-note">${escapeHtml(t("Text preview parsed locally from your prompt \u2014 not a generated result and no quota used. The image is the selected style example."))}</p>
+            <div class="studio-scene-grid">${cards}</div>
+            <div class="studio-preview-ops">
+              <button id="studio-preview-approve" class="studio-generate-btn studio-preview-approve" type="button">${escapeHtml(t("Approve & Create Video"))}</button>
+              <button id="studio-preview-edit" class="mini-btn" type="button">${escapeHtml(t("Edit Prompt"))}</button>
+            </div>
+          </section>`;
 }
 
 function selectedStyle() {
@@ -458,26 +533,24 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           <div class="studio-model-status">${escapeHtml(selectedStyle() ? t("Selected style: {0}", selectedStyle()!.name) : t("No catalog style selected."))}</div>
           <div class="studio-row">
             <div class="studio-field">
-              <span class="studio-label">${escapeHtml(t("Aspect ratio"))}</span>
-              <div class="studio-seg" role="group" aria-label="${escapeHtml(t("Aspect ratio"))}">
-                ${RATIOS.map(
-                  (r) =>
-                    `<button class="studio-seg-btn ${ratio === r ? "active" : ""}" data-studio-ratio="${r}" type="button">${r}</button>`
-                ).join("")}
-              </div>
+              <label class="studio-label" for="studio-ratio-select">${escapeHtml(t("Aspect ratio"))}</label>
+              <select id="studio-ratio-select" class="studio-select" aria-label="${escapeHtml(t("Aspect ratio"))}">
+                ${RATIOS.map((r) => `<option value="${r}" ${ratio === r ? "selected" : ""}>${r}</option>`).join("")}
+              </select>
             </div>
             <div class="studio-field">
-              <span class="studio-label">${escapeHtml(t("Duration"))}</span>
-              <div class="studio-seg" role="group" aria-label="${escapeHtml(t("Duration"))}">
-                ${DURATIONS.map(
-                  (d) =>
-                    `<button class="studio-seg-btn ${durationSec === d ? "active" : ""}" data-studio-duration="${d}" type="button">${d}s</button>`
-                ).join("")}
-              </div>
+              <label class="studio-label" for="studio-duration-select">${escapeHtml(t("Duration"))}</label>
+              <select id="studio-duration-select" class="studio-select" aria-label="${escapeHtml(t("Duration"))}">
+                <option value="storyboard" ${durationSec === null ? "selected" : ""}>${escapeHtml(t("Match storyboard"))}</option>
+                ${DURATIONS.map((d) => `<option value="${d}" ${durationSec === d ? "selected" : ""}>${escapeHtml(t("{0} seconds", d))}</option>`).join("")}
+              </select>
             </div>
           </div>
           ${referenceHtml}
           ${formError ? `<div class="studio-form-error">${escapeHtml(formError)}</div>` : ""}
+          <button id="studio-preview-btn" class="studio-preview-btn" type="button">
+            ${escapeHtml(t("Preview Storyboard"))}
+          </button>
           <button id="studio-generate-btn" class="studio-generate-btn" type="button" ${canGenerate ? "" : "disabled"}>
             ${escapeHtml(dispatching ? t("Sending…") : t("Generate"))}
           </button>
@@ -488,8 +561,9 @@ export function renderStudioStage(state: ManagerSnapshot): string {
             <h2 class="studio-title">${escapeHtml(t("Results"))}</h2>
             ${jobs.some((j) => j.status === "selesai" || j.status === "gagal" || j.status === "belum_video") ? `<button class="mini-link-btn" id="studio-clear-finished" type="button">${escapeHtml(t("Clear finished"))}</button>` : ""}
           </div>
+          ${storyboardPreviewHtml()}
           ${
-            jobs.length === 0
+            jobs.length === 0 && !previewScenes
               ? `<div class="studio-empty-note">${escapeHtml(t("No generations yet. Pick a Muse Video 2.0 model, write a prompt, and press Generate."))}</div>`
               : jobs.map(jobHtml).join("")
           }
@@ -504,14 +578,22 @@ function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | 
     "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
     `- Rasio aspek: ${job.ratio}`,
-    `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
+    ...(job.durationSec === null
+      ? [
+          "- Durasi: MENYESUAIKAN STORYBOARD. Perkirakan waktu yang dibutuhkan tiap adegan pada prompt/storyboard di atas, termasuk dialog/narasi bila ada, lalu buat video sepanjang total perkiraan itu.",
+          "- Jangan memadatkan, mempercepat, atau memotong adegan maupun audio demi mengejar durasi tertentu; ritme tiap adegan harus natural dan utuh.",
+          "- Bila total durasi storyboard melebihi kemampuanmu dalam satu klip, buat segmen-segmen berurutan sesuai urutan adegan lalu gabungkan semuanya menjadi SATU file video akhir sebelum dikirim; jangan kirim segmen terpisah sebagai hasil akhir.",
+        ]
+      : [
+          `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
+        ]),
   ];
   if (job.styleName) {
     lines.push(
       `- Gaya visual WAJIB: ${job.styleName}${job.styleNote ? ` (${job.styleNote})` : ""}. Terapkan gaya animasi ini secara konsisten di seluruh video, dari frame pertama sampai terakhir; jangan berganti gaya di tengah.`
     );
   }
-  if (job.durationSec > 10) {
+  if (job.durationSec !== null && job.durationSec > 10) {
     lines.push(
       `- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan semuanya menjadi satu file video akhir sebelum dikirim; jangan kirim segmen-segmen terpisah sebagai hasil akhir.`
     );
@@ -534,11 +616,16 @@ function buildContinueCommand(job: StudioJob): string {
     "Lanjutkan tugas video sebelumnya sampai tuntas.",
     `Prompt awal: ${job.prompt}`,
     `- Rasio aspek: ${job.ratio}`,
-    `- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`,
+    ...(job.durationSec === null
+      ? [
+          "- Durasi: MENYESUAIKAN STORYBOARD. Perkirakan waktu tiap adegan termasuk dialog/narasi, buat video sepanjang totalnya; jangan memadatkan, mempercepat, atau memotong adegan maupun audio.",
+          "- Bila melebihi kemampuan satu klip, buat segmen berurutan lalu gabungkan menjadi SATU file video akhir sebelum dikirim.",
+        ]
+      : [`- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`]),
     ...(job.styleName
       ? [`- Gaya visual WAJIB: ${job.styleName}${job.styleNote ? ` (${job.styleNote})` : ""}. Terapkan gaya animasi ini secara konsisten di seluruh video.`]
       : []),
-    ...(job.durationSec > 10
+    ...(job.durationSec !== null && job.durationSec > 10
       ? [`- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan menjadi satu file video akhir sebelum dikirim; jangan kirim segmen terpisah sebagai hasil akhir.`]
       : []),
     "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan.",
@@ -576,17 +663,36 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
   root.querySelector<HTMLTextAreaElement>("#studio-prompt")?.addEventListener("input", (ev) => {
     promptDraft = (ev.currentTarget as HTMLTextAreaElement).value;
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-studio-ratio]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      ratio = btn.dataset.studioRatio ?? ratio;
-      host.rerender();
-    });
+  root.querySelector<HTMLSelectElement>("#studio-ratio-select")?.addEventListener("change", (ev) => {
+    ratio = (ev.currentTarget as HTMLSelectElement).value;
+    host.rerender();
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-studio-duration]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      durationSec = Number(btn.dataset.studioDuration ?? durationSec) || durationSec;
+  root.querySelector<HTMLSelectElement>("#studio-duration-select")?.addEventListener("change", (ev) => {
+    const v = (ev.currentTarget as HTMLSelectElement).value;
+    durationSec = v === "storyboard" ? null : Number(v) || durationSec;
+    host.rerender();
+  });
+  root.querySelector<HTMLButtonElement>("#studio-preview-btn")?.addEventListener("click", () => {
+    const prompt = promptDraft.trim();
+    if (!prompt) {
+      formError = t("Write a prompt first.");
       host.rerender();
-    });
+      return;
+    }
+    formError = "";
+    previewScenes = parseStoryboard(prompt);
+    host.rerender();
+    root.querySelector<HTMLElement>(".studio-preview")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  root.querySelector<HTMLButtonElement>("#studio-preview-approve")?.addEventListener("click", () => {
+    void generate(state, host);
+  });
+  root.querySelector<HTMLButtonElement>("#studio-preview-edit")?.addEventListener("click", () => {
+    previewScenes = null;
+    host.rerender();
+    const ta = document.querySelector<HTMLTextAreaElement>("#studio-prompt");
+    ta?.focus();
+    ta?.setSelectionRange(ta.value.length, ta.value.length);
   });
   root.querySelector<HTMLInputElement>("#studio-reference-input")?.addEventListener("change", (ev) => {
     const file = (ev.currentTarget as HTMLInputElement).files?.[0];
@@ -726,6 +832,7 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     prompt,
     ratio,
     durationSec,
+    durationLabel: durationLabel(durationSec),
     hasReference: Boolean(reference),
     styleName: selectedStyle()?.name,
     styleNote: selectedStyle()?.note || undefined,
@@ -742,6 +849,7 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
       .find((c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === account.uuid)
       ?.messages.map((m) => m.id) ?? []
   );
+  previewScenes = null;
   jobs = [job, ...jobs].slice(0, MAX_JOBS);
   saveJobs();
   dispatching = true;

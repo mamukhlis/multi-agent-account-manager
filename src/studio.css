@@ -371,3 +371,107 @@
   border-radius: 999px;
   padding: 2px 9px;
 }
+
+/* Dropdown rasio/durasi hemat ruang + pratinjau storyboard. */
+.studio-row .studio-field {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.studio-preview-btn {
+  width: 100%;
+  margin-top: 16px;
+  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.22));
+  border-radius: 12px;
+  padding: 11px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.studio-preview-btn:hover {
+  border-color: var(--wx-accent, #d8f651);
+}
+.studio-preview-btn + .studio-generate-btn {
+  margin-top: 10px;
+}
+.studio-preview {
+  border: 1px solid rgba(255, 196, 107, 0.4);
+  border-radius: 14px;
+  padding: 13px 14px;
+  margin-bottom: 14px;
+}
+.studio-preview-title {
+  font-size: 14px;
+  font-weight: 650;
+  margin: 0;
+}
+.studio-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.studio-scene-card {
+  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.1));
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--wx-input-bg, rgba(255, 255, 255, 0.04));
+}
+.studio-scene-visual {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.studio-scene-visual img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.studio-scene-visual-empty {
+  font-size: 20px;
+  font-weight: 700;
+  opacity: 0.5;
+}
+.studio-scene-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffc46b;
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.studio-scene-body {
+  padding: 10px 12px 12px;
+}
+.studio-scene-head {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.studio-scene-text {
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.studio-preview-ops {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.studio-preview-approve {
+  width: auto;
+  flex: 1 1 220px;
+  margin-top: 0;
+}
