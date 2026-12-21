@@ -51,6 +51,8 @@ interface StudioJob {
   error: string | null;
   media: GroupMediaAttachment[];
   approval: DirectApprovalRequest | null;
+  /** Pesan asisten yang memuat permintaan persetujuan (bisa pesan susulan). */
+  approvalMsgId?: string | null;
   /** Media dari balasan sebelumnya, digabung saat job dilanjutkan jadi video. */
   baseMedia?: GroupMediaAttachment[];
   continueCount?: number;
@@ -173,50 +175,83 @@ function mergeMedia(
   return out;
 }
 
-/** Sinkronkan status job dari pesan asisten di snapshot backend. */
+/**
+ * Sinkronkan status job dari pesan asisten di snapshot backend.
+ *
+ * Satu tugas generate bisa dibalas akun dalam beberapa pesan asisten
+ * berurutan (mis. teks "sedang dibuat", lalu gambar referensi, lalu file
+ * video sebagai pesan susulan). Karena itu yang dipantau bukan hanya pesan
+ * asisten pertama yang tercatat, melainkan seluruh pesan asisten dalam
+ * giliran yang sama — sejak pesan tercatat sampai sebelum pesan user
+ * berikutnya. Tanpa ini, video yang tiba sebagai pesan susulan tidak
+ * pernah masuk galeri, status tertahan di "belum_video", dan user bisa
+ * menekan "Lanjutkan jadi video" lagi padahal videonya sudah jadi.
+ */
 export function syncStudioJobs(state: ManagerSnapshot): void {
   let changed = false;
   for (const job of jobs) {
     if (!job.assistantMsgId) continue;
-    if (job.status === "selesai" || job.status === "gagal") continue;
-    // "belum_video" tetap disinkronkan: video susulan pada pesan yang sama
-    // (mis. follow-up async akun) harus bisa menaikkan status jadi selesai.
+    if (job.status === "selesai" && hasVideoMedia(job.media)) continue;
     const chat = (state.cueDirectChats ?? []).find(
       (c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === job.accountUuid
     );
-    const msg =
-      chat?.messages.find((m) => m.id === job.assistantMsgId) ??
-      chat?.archivedTopics
-        ?.flatMap((topic) => topic.messages)
-        .find((m) => m.id === job.assistantMsgId);
-    if (!msg) continue;
-    const nextMedia = mergeMedia(job.baseMedia ?? [], msg.media ?? []);
-    const nextStatus: StudioJobStatus =
-      msg.status === "waiting_approval"
-        ? "menunggu_persetujuan"
-        : msg.status === "needs_auth"
+    if (!chat) continue;
+    const seenIds = new Set<string>();
+    const all = [
+      ...chat.messages,
+      ...(chat.archivedTopics?.flatMap((topic) => topic.messages) ?? []),
+    ]
+      .filter((m) => {
+        if (seenIds.has(m.id)) return false;
+        seenIds.add(m.id);
+        return true;
+      })
+      .sort((a, b) => a.createdAtMs - b.createdAtMs);
+    const startIdx = all.findIndex((m) => m.id === job.assistantMsgId);
+    if (startIdx < 0) continue;
+    const turn = [];
+    for (const m of all.slice(startIdx)) {
+      if (turn.length > 0 && m.role === "user") break;
+      if (m.role === "assistant") turn.push(m);
+    }
+    if (turn.length === 0) continue;
+    const latest = turn[turn.length - 1];
+    const approvalMsg = turn.find((m) => m.status === "waiting_approval");
+    const nextMedia = mergeMedia(
+      job.baseMedia ?? [],
+      turn.flatMap((m) => m.media ?? [])
+    );
+    const nextStatus: StudioJobStatus = approvalMsg
+      ? "menunggu_persetujuan"
+      : // File video sudah tiba di pesan mana pun dalam giliran ini:
+        // tugas tuntas, apa pun status pesan terakhirnya.
+        hasVideoMedia(nextMedia)
+        ? "selesai"
+        : latest.status === "needs_auth"
           ? "perlu_login"
-          : msg.status === "error"
+          : latest.status === "error"
             ? "gagal"
-            : msg.status === "done"
-              ? // Selesai hanya bila file video benar-benar tiba; gambar diam
-                // saja berarti tugas belum tuntas.
-                hasVideoMedia(nextMedia)
-                ? "selesai"
-                : "belum_video"
+            : latest.status === "done"
+              ? // Selesai hanya bila file video benar-benar tiba; gambar
+                // diam saja berarti tugas belum tuntas.
+                "belum_video"
               : "berjalan";
+    const nextReply =
+      [...turn].reverse().find((m) => (m.content ?? "").trim())?.content ?? "";
+    const nextApproval = approvalMsg?.pendingApproval ?? null;
     if (
       job.status !== nextStatus ||
-      job.replyText !== (msg.content ?? "") ||
-      job.error !== (msg.error ?? null) ||
+      job.replyText !== nextReply ||
+      job.error !== (latest.error ?? null) ||
       JSON.stringify(job.media) !== JSON.stringify(nextMedia) ||
-      JSON.stringify(job.approval) !== JSON.stringify(msg.pendingApproval ?? null)
+      JSON.stringify(job.approval) !== JSON.stringify(nextApproval)
     ) {
       job.status = nextStatus;
-      job.replyText = msg.content ?? "";
-      job.error = msg.error ?? null;
+      job.replyText = nextReply;
+      job.error = latest.error ?? null;
       job.media = nextMedia;
-      job.approval = msg.pendingApproval ?? null;
+      job.approval = nextApproval;
+      job.approvalMsgId = approvalMsg?.id ?? null;
       changed = true;
     }
   }
@@ -509,7 +544,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       void invoke<ManagerSnapshot>("resolve_direct_approval", {
         providerId: "muse",
         uuid: job.accountUuid,
-        msgId: job.assistantMsgId,
+        msgId: job.approvalMsgId || job.assistantMsgId,
         decision,
       })
         .then((next) => {
@@ -653,7 +688,13 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
 }
 
 async function continueJob(job: StudioJob, state: ManagerSnapshot, host: StudioHost): Promise<void> {
-  if (dispatching || job.status !== "belum_video") return;
+  // Sinkronkan dulu: video mungkin sudah tiba sebagai pesan susulan dan
+  // statusnya belum sempat naik — jangan kirim perintah lanjutan ganda.
+  syncStudioJobs(state);
+  if (dispatching || job.status !== "belum_video" || hasVideoMedia(job.media)) {
+    host.rerender();
+    return;
+  }
   const account = museAccounts(state).find((a) => a.uuid === job.accountUuid);
   if (!account || account.authState !== "authenticated") {
     formError = t("This Muse account is not logged in yet. Log in from the sidebar, then try again.");
