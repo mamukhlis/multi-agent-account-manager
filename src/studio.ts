@@ -318,12 +318,12 @@ function jobHtml(job: StudioJob): string {
     job.status === "menunggu_persetujuan" && job.approval
       ? `<div class="studio-approval">
           <div class="studio-approval-title">${escapeHtml(t("Approval needed"))}</div>
-          <div class="studio-approval-summary">${escapeHtml(job.approval.summary)}</div>
+          <div class="studio-approval-summary">${escapeHtml(tBackend(job.approval.summary))}</div>
           <div class="studio-approval-actions">
             ${job.approval.options
               .map(
                 (opt) =>
-                  `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-studio-approve="${escapeHtml(job.id)}" data-studio-decision="${escapeHtml(opt.decision)}" type="button">${escapeHtml(opt.label)}</button>`
+                  `<button class="btn mini-test-btn ${opt.destructive ? "danger-outline" : "primary"}" data-studio-approve="${escapeHtml(job.id)}" data-studio-decision="${escapeHtml(opt.decision)}" type="button">${escapeHtml(tBackend(opt.label))}</button>`
               )
               .join("")}
           </div>

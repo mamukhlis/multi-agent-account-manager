@@ -24,7 +24,7 @@ function loadLanguage(): AppLanguage {
 
 let language = loadLanguage();
 document.documentElement.lang = language;
-document.title = language === "en" ? "Diehao · AI Account Manager" : "叠号";
+document.title = "Studio Kita";
 
 export function getLanguage(): AppLanguage {
   return language;
@@ -33,7 +33,7 @@ export function getLanguage(): AppLanguage {
 export function setLanguage(next: AppLanguage): void {
   language = next;
   document.documentElement.lang = next;
-  document.title = next === "en" ? "Diehao · AI Account Manager" : "叠号";
+  document.title = "Studio Kita";
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
   } catch {
@@ -529,6 +529,115 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `Switched ${n} accounts back to web view mode`],
 ];
 
+// Studio Kita: keluaran aturan pola backend berbahasa Inggris dipetakan ke
+// Bahasa Indonesia agar pesan backend tidak menyisakan Mandarin/Inggris.
+const BACKEND_ID_PHRASES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Resets today /, "Reset hari ini "],
+  [/^Resets tomorrow /, "Reset besok "],
+  [/^Resets in ~(\d+)h (\d+)m$/, "Reset dalam ~$1j $2m"],
+  [/^Resets in ~(\d+)h$/, "Reset dalam ~$1j"],
+  [/^Resets in ~(\d+)m$/, "Reset dalam ~$1m"],
+  [/^Resets in ~(\d+)d$/, "Reset dalam ~$1 hari"],
+  [/^Resets /, "Reset "],
+  [/^Used /, "Terpakai "],
+  [/ left$/, " tersisa"],
+  [/ credits$/, " kredit"],
+  [/^Period: /, "Periode: "],
+  [/^Valid until /, "Berlaku sampai "],
+  [/ quota$/, " kuota"],
+  [/ · Daily$/, " · Harian"],
+  [/ · Monthly$/, " · Bulanan"],
+  [/^Auto sync on \(every (\d+) min \/ instant on sign-in\)$/, "Sinkron otomatis aktif (tiap $1 menit / langsung saat login berubah)"],
+  [/^Auto sync on \(every (\d+) min\)$/, "Sinkron otomatis aktif (tiap $1 menit)"],
+  [/^Startup check: up to date$/, "Pemeriksaan awal: sudah terbaru"],
+  [/^Resume check: up to date$/, "Pemeriksaan lanjutan: sudah terbaru"],
+  [/^Startup auto-merged \(\+(\d+) added, (\d+) updated(?:, (\d+) sessions)?\)$/, "Gabung otomatis awal (+$1 ditambah, $2 diperbarui)"],
+  [/^Resume auto-merged \(\+(\d+) added, (\d+) updated(?:, (\d+) sessions)?\)$/, "Gabung otomatis lanjutan (+$1 ditambah, $2 diperbarui)"],
+  [/^Registered and signed in as /, "Terdaftar dan masuk sebagai "],
+  [/^Signed in as /, "Masuk sebagai "],
+  [/^Synced (\d+) new message\(s\) and update\(s\)$/, "Tersinkron $1 pesan dan perubahan terbaru"],
+  [/^Self-hosted sync connected; remote snapshot found \(v(\d+)\)$/, "Sinkron mandiri terhubung; snapshot cloud ditemukan (v$1)"],
+  [/^Muse VM abnormal state \((.+)\); fell back to WebView$/, "Status Muse VM tidak normal ($1); kembali ke WebView"],
+  [/^Startup auto-pull skipped: /, "Tarik otomatis awal dilewati: "],
+  [/^Resume auto-pull skipped: /, "Tarik otomatis lanjutan dilewati: "],
+  [/^Startup auto-merge failed: /, "Gabung otomatis awal gagal: "],
+  [/^Resume auto-merge failed: /, "Gabung otomatis lanjutan gagal: "],
+  [/^Synced: \+(\d+) added, (\d+) updated, (\d+) sessions written/, "Tersinkron: +$1 ditambah, $2 diperbarui, $3 sesi login ditulis"],
+  [/, (\d+) proxy pools merged/, ", $1 pool proxy digabung"],
+  [/, proxy pool start failed \(/, ", pool proxy gagal dimulai ("],
+  [/, (\d+) failed \(/, ", $1 gagal ("],
+  [/^Auto-upload failed: /, "Unggah otomatis gagal: "],
+  [/^Auto-encryption failed: /, "Enkripsi otomatis gagal: "],
+  [/^Auto-decryption failed: /, "Dekripsi otomatis gagal: "],
+  [/^Auto-packaging failed: /, "Pengemasan sinkron otomatis gagal: "],
+  [/^Auto-sync failed: /, "Sinkron otomatis gagal: "],
+  [/^Synced Cue roles \((\d+) total\)$/, "Daftar peran Cue tersinkron (total $1)"],
+  [/^Enabled lightweight chat for "(.+)" and released webview$/, "Mode chat ringan aktif untuk \"$1\", WebView dilepas"],
+  [/^Switched "(.+)" back to web view$/, "\"$1\" dikembalikan ke mode web"],
+  [/^Rotated proxy session IP for "(.+)"$/, "IP sesi proxy \"$1\" diperbarui"],
+  [/^Switched Cue role: /, "Peran Cue diganti: "],
+  [/^Switched topic: /, "Topik diganti: "],
+  [/^Archived and started a new (.+) chat$/, "Chat $1 lama diarsipkan, chat baru dimulai"],
+  [/^Added custom site "(.+)"$/, "Situs kustom \"$1\" ditambahkan"],
+  [/^Deleted custom site "(.+)"$/, "Situs kustom \"$1\" dihapus"],
+  [/^Exported chat to Downloads: /, "Chat diekspor ke folder Unduhan: "],
+  [/^Exported diagnostics \((\d+) requests\/frames, (\d+) script hints\): /, "Diagnostik diekspor ($1 permintaan/frame, $2 petunjuk skrip): "],
+  [/^Connected to Cloudflare slot \[(.+)\]; remote backup found$/, "Terhubung ke slot Cloudflare [$1]; cadangan cloud ditemukan"],
+  [/^Cloudflare slot \[(.+)\] ready \(empty; first upload binds this token\)$/, "Slot Cloudflare [$1] siap (kosong; unggahan pertama mengikat token ini)"],
+  [/^Connected to GitHub Gist; found file /, "Terhubung ke GitHub Gist; file ditemukan: "],
+  [/^Connected to GitHub Gist \((.+) not found yet; will create on upload\)$/, "Terhubung ke GitHub Gist ($1 belum ada; dibuat saat unggah)"],
+  [/^GitHub Token verified \((.+)\); first upload will create a private Gist$/, "Token GitHub terverifikasi ($1); unggahan pertama membuat Gist privat"],
+  [/^Failed to open session/, "Gagal membuka sesi"],
+  [/^Cloud sync connection failed/, "Koneksi sinkron cloud gagal"],
+  [/^Page load failed/, "Halaman gagal dimuat"],
+  [/^OpenAI auth failed/, "Otorisasi OpenAI gagal"],
+  [/^Failed to open system browser for Google sign-in/, "Gagal membuka browser sistem untuk login Google"],
+  [/^Failed to open system browser/, "Gagal membuka browser sistem"],
+  [/^Hark authorization failed/, "Otorisasi Hark gagal"],
+  [/^Failed to write cookies/, "Gagal menulis Cookie"],
+  [/^Failed to read account cookies/, "Gagal membaca Cookie akun"],
+  [/^Failed to access Windows WebView2/, "Gagal mengakses Windows WebView2"],
+  [/^Failed to save account record/, "Gagal menyimpan data akun"],
+  [/^Failed to download update/, "Gagal mengunduh pembaruan"],
+  [/^Network request failed/, "Permintaan jaringan gagal"],
+  [/^Failed to fetch community info/, "Gagal mengambil info komunitas"],
+  [/^Encrypted upload failed/, "Unggah terenkripsi gagal"],
+  [/^Cloudflare upload failed/, "Unggah ke Cloudflare gagal"],
+  [/^GitHub Gist upload failed/, "Unggah ke GitHub Gist gagal"],
+  [/^HTTP endpoint upload failed/, "Unggah ke endpoint HTTP gagal"],
+  [/^GitHub Gist pull failed/, "Tarik dari GitHub Gist gagal"],
+  [/^Cloudflare pull failed/, "Tarik dari Cloudflare gagal"],
+  [/^HTTP endpoint pull failed/, "Tarik dari endpoint HTTP gagal"],
+  [/^Failed to build WebSocket request/, "Gagal membuat permintaan WebSocket"],
+  [/^Failed to connect realtime sync channel/, "Gagal terhubung ke kanal sinkron realtime"],
+  [/^Failed to create media cache directory/, "Gagal membuat folder cache media"],
+  [/^Failed to write downloaded media/, "Gagal menulis media unduhan"],
+  [/^Failed to serialize incremental event/, "Gagal menyerialisasi peristiwa bertahap"],
+  [/^Failed to encode incremental event/, "Gagal mengenkode peristiwa bertahap"],
+  [/^Failed to encode encrypted attachment/, "Gagal mengenkode lampiran terenkripsi"],
+  [/^Muse lease-vm failed/, "Muse lease-vm gagal"],
+  [/^Failed to create temporary download directory/, "Gagal membuat folder unduhan sementara"],
+  [/^Proxy configuration is not ready/, "Konfigurasi proxy belum siap"],
+  [/^Operation failed/, "Operasi gagal"],
+  [/^Sign-in expired \(HTTP (\d+)\)$/, "Sesi login kedaluwarsa (HTTP $1)"],
+  [/^Xiaodou session expired \((.+)\)$/, "Sesi Xiaodou kedaluwarsa ($1)"],
+  [/^Failed to parse attachment "(.+)": /, "Gagal membaca lampiran \"$1\": "],
+  [/^Failed to cache attachment "(.+)": /, "Gagal menyimpan cache lampiran \"$1\": "],
+  [/^Failed to read cached media: /, "Gagal membaca media cache: "],
+  [/^Failed to save file: /, "Gagal menyimpan file: "],
+  [/^Commander Dispatch · R(\d+)$/, "Penugasan Komandan · R$1"],
+  [/^Switched (\d+) accounts to native lightweight mode$/, "$1 akun dialihkan ke mode ringan native"],
+  [/^Switched (\d+) accounts back to web view mode$/, "$1 akun dikembalikan ke mode web"],
+];
+
+function backendToIndonesian(text: string): string {
+  let out = text;
+  for (const [re, replacement] of BACKEND_ID_PHRASES) {
+    out = out.replace(re, replacement);
+  }
+  return out;
+}
+
 export function tBackend(source: string): string {
   if ((language !== "en" && language !== "id") || !source || !CJK_RE.test(source)) {
     return source;
@@ -538,16 +647,15 @@ export function tBackend(source: string): string {
   if (table && Object.hasOwn(table, trimmed)) {
     return table[trimmed];
   }
-  if (language === "id") {
-    return source;
-  }
   if (Object.hasOwn(BACKEND_EXACT_EN, trimmed)) {
-    return BACKEND_EXACT_EN[trimmed];
+    const en = BACKEND_EXACT_EN[trimmed];
+    return language === "id" ? backendToIndonesian(en) : en;
   }
   for (const [re, formatter] of BACKEND_PATTERN_RULES) {
     const match = trimmed.match(re);
     if (match) {
-      return formatter(...match);
+      const en = formatter(...match);
+      return language === "id" ? backendToIndonesian(en) : en;
     }
   }
   return source;

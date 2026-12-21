@@ -1,7 +1,24 @@
 /* Studio Kita — Fase 1 panel generator. Warna mengikuti tema aplikasi
    lewat variabel yang sudah ada, dengan fallback gelap. */
-.studio-stage {
+/* .wx-stage adalah flex column setinggi viewport; tanpa override ini anak
+   flex menyusut mengikuti tinggi layar dan konten bawah (katalog style)
+   terpotong tanpa bisa di-scroll. Jadikan blok biasa yang scroll vertikal. */
+.wx-stage.studio-stage {
+  display: block;
   overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.wx-stage.studio-stage::-webkit-scrollbar {
+  width: 10px;
+}
+.wx-stage.studio-stage::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+}
+.wx-stage.studio-stage::-webkit-scrollbar-track {
+  background: transparent;
 }
 .studio-layout {
   display: grid;

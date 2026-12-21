@@ -904,7 +904,7 @@ async function extractPdfTextFromBytes(bytes: Uint8Array): Promise<string> {
             .replace(/\s+/g, " ")
             .trim();
           if (line) {
-            const part = `--- 第 ${pageNum} 页 ---\n${line}`;
+            const part = `--- Halaman ${pageNum} ---\n${line}`;
             chunks.push(part);
             totalLen += part.length;
             if (totalLen >= 50_000) break;
@@ -914,7 +914,7 @@ async function extractPdfTextFromBytes(bytes: Uint8Array): Promise<string> {
         }
       }
       if (pdf.numPages > maxPages && chunks.length > 0) {
-        chunks.push(`...（PDF 共 ${pdf.numPages} 页，已提取前 ${maxPages} 页）`);
+        chunks.push(`...(PDF total ${pdf.numPages} halaman, diekstrak ${maxPages} halaman pertama)`);
       }
       return chunks.join("\n\n").slice(0, 50_000);
     } finally {
@@ -1907,17 +1907,17 @@ const GROUP_SKILL_PRESETS: Array<Omit<GroupSharedSkill, "id" | "enabled">> = [
   {
     name: "极致简洁中文",
     description: "约束各成员直接给结论和关键点，禁止寒暄和铺垫。",
-    content: "统一使用简体中文回复；直接给结论、关键依据和可执行方案，禁止客套和冗余铺垫。",
+    content: "Selalu balas dalam Bahasa Indonesia; langsung beri kesimpulan, dasar utama, dan langkah yang bisa dieksekusi, tanpa basa-basi dan pengantar bertele-tele.",
   },
   {
     name: "架构与风险评审",
     description: "从稳定性、边界情况、安全性和性能四个维度输出意见。",
-    content: "分析技术方案时优先检查边界情况、并发竞争、权限安全与资源占用，明确指出取舍与潜在风险。",
+    content: "Saat meninjau solusi teknis, prioritaskan kasus tepi, persaingan konkurensi, keamanan izin, dan pemakaian sumber daya; sebutkan trade-off dan risiko potensial dengan jelas.",
   },
   {
     name: "交叉事实核查",
     description: "要求先指出前序发言或前提中的漏洞，再补充新结论。",
-    content: "若共享上下文或前序成员发言存在矛盾、假设漏洞或遗漏，请先指出修正，再给出补充判断。",
+    content: "Jika konteks bersama atau pernyataan anggota sebelumnya mengandung kontradiksi, celah asumsi, atau kelalaian, tunjukkan dan koreksi dulu, lalu berikan penilaian tambahan.",
   },
 ];
 
@@ -1934,8 +1934,8 @@ const BRAIN_MODEL_PRESETS: Array<{
 }> = [
   {
     presetId: "magpie",
-    label: "Magpie 本地",
-    name: "内置大脑",
+    label: "Magpie Lokal",
+    name: "Otak Bawaan",
     baseUrl: "http://127.0.0.1:3425/v1",
     model: "claude-sonnet-4",
     supportsVision: true,
@@ -1943,7 +1943,7 @@ const BRAIN_MODEL_PRESETS: Array<{
   {
     presetId: "openai",
     label: "OpenAI",
-    name: "内置大脑",
+    name: "Otak Bawaan",
     baseUrl: "https://api.openai.com/v1",
     model: "gpt-4o",
     supportsVision: true,
@@ -1951,15 +1951,15 @@ const BRAIN_MODEL_PRESETS: Array<{
   {
     presetId: "openrouter",
     label: "OpenRouter",
-    name: "内置大脑",
+    name: "Otak Bawaan",
     baseUrl: "https://openrouter.ai/api/v1",
     model: "anthropic/claude-sonnet-4",
     supportsVision: true,
   },
   {
     presetId: "gemini",
-    label: "Gemini 兼容",
-    name: "内置大脑",
+    label: "Kompatibel Gemini",
+    name: "Otak Bawaan",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-2.5-pro",
     supportsVision: true,
@@ -1967,15 +1967,15 @@ const BRAIN_MODEL_PRESETS: Array<{
   {
     presetId: "deepseek",
     label: "DeepSeek",
-    name: "内置大脑",
+    name: "Otak Bawaan",
     baseUrl: "https://api.deepseek.com/v1",
     model: "deepseek-chat",
     supportsVision: false,
   },
   {
     presetId: "ollama",
-    label: "Ollama 本地",
-    name: "内置大脑",
+    label: "Ollama Lokal",
+    name: "Otak Bawaan",
     baseUrl: "http://127.0.0.1:11434/v1",
     model: "qwen2.5vl:7b",
     supportsVision: true,
@@ -2028,7 +2028,7 @@ const EXTERNAL_AGENT_PRESETS: Array<{
   },
   {
     presetId: "gemini",
-    label: "Gemini 兼容",
+    label: "Kompatibel Gemini",
     kind: "openai_api",
     name: "Gemini-2.5-Pro",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -2039,7 +2039,7 @@ const EXTERNAL_AGENT_PRESETS: Array<{
   },
   {
     presetId: "ollama",
-    label: "Ollama 本地",
+    label: "Ollama Lokal",
     kind: "openai_api",
     name: "Ollama-Qwen",
     baseUrl: "http://127.0.0.1:11434/v1",
@@ -4330,9 +4330,9 @@ async function openSpecialThanksModal(force = false): Promise<void> {
         kind: "thanks",
         loading: false,
         data: {
-          title: "特别感谢",
-          subtitle: "感谢每一位赞赏与支持「叠号」的朋友",
-          footerTip: "排名不分先后，名单持续更新中；头像与昵称从远端配置实时同步。",
+          title: t("特别感谢"),
+          subtitle: t("感谢每一位赞赏与支持「叠号」的朋友"),
+          footerTip: t("排名不分先后，名单持续更新中；头像与昵称从远端配置实时同步。"),
           updatedAt: null,
           qq: [],
           wechat: [],
@@ -6065,7 +6065,7 @@ function renderDesktopDetailDrawer(
           ? `<div class="wx-task-deliverables">${(card.deliverables ?? [])
               .map(
                 (d) =>
-                  `<button class="wx-deliv-pill" data-copy-deliverable="${escapeHtml(d.pathOrUrl)}" title="${escapeHtml(`${d.pathOrUrl}（点击复制路径/链接）`)}" type="button">${d.kind === "image" ? "🖼" : d.kind === "url" ? "🔗" : "📄"} ${escapeHtml(d.label || d.pathOrUrl)}</button>`
+                  `<button class="wx-deliv-pill" data-copy-deliverable="${escapeHtml(d.pathOrUrl)}" title="${escapeHtml(`${d.pathOrUrl} ${t("(click to copy path/link)")}`)}" type="button">${d.kind === "image" ? "🖼" : d.kind === "url" ? "🔗" : "📄"} ${escapeHtml(d.label || d.pathOrUrl)}</button>`
               )
               .join("")}</div>`
           : "";
@@ -7940,7 +7940,16 @@ function restoreScrollPosition(): void {
 }
 
 function rerenderPreservingScroll(): void {
+  // Studio Kita: halaman Studio adalah satu-satunya stage yang scroll
+  // vertikal; render ulang penuh akan mengembalikan scroll ke atas dan
+  // membuat katalog style terasa tidak bisa di-scroll. Pertahankan posisinya.
+  const studioStage = document.querySelector<HTMLElement>(".studio-stage");
+  const studioScrollTop = studioStage?.scrollTop ?? 0;
   render();
+  if (studioScrollTop > 0) {
+    const nextStage = document.querySelector<HTMLElement>(".studio-stage");
+    if (nextStage) nextStage.scrollTop = studioScrollTop;
+  }
 }
 
 function formatBytes(bytes: number): string {
