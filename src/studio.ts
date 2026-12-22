@@ -31,7 +31,30 @@ import {
   type FontPreset,
   type FontRole,
 } from "./studio-fonts";
+import {
+  STORYTELLING_STYLES,
+  STORY_PREVIEW_SENTENCE,
+  storytellingById,
+  type StorytellingStyle,
+} from "./studio-storytelling";
 import "./studio.css";
+
+/**
+ * Muat font preview Style Font lewat <link> Google Fonts (selain @import di
+ * CSS yang kadang tidak dieksekusi bundler/WebView). CSP aplikasi sudah
+ * mengizinkan fonts.googleapis.com + fonts.gstatic.com. Bila offline, link
+ * gagal diam-diam dan preview jatuh ke font stack sistem.
+ */
+let fontLinkInjected = false;
+function ensureFontPreviewLoaded(): void {
+  if (fontLinkInjected || typeof document === "undefined") return;
+  fontLinkInjected = true;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href =
+    "https://fonts.googleapis.com/css2?family=Anton&family=Archivo:ital,wght@0,600;0,800;0,900;1,800&family=Bangers&family=Barlow+Condensed:ital,wght@0,600;1,700;1,800&family=Barlow:wght@500;600&family=Fredoka:wght@500;600&family=IBM+Plex+Sans:wght@500;600&family=IBM+Plex+Serif:wght@600;700&family=Inter:wght@500;600;800&family=Montserrat:wght@700;800;900&family=Nunito:wght@600;700&family=Patrick+Hand&family=Playfair+Display:wght@700;800&family=Poppins:ital,wght@0,600;1,700;1,800&family=Space+Grotesk:wght@600;700&display=swap";
+  document.head.appendChild(link);
+}
 
 export interface StudioHost {
   rerender: () => void;
@@ -68,6 +91,9 @@ interface StudioJob {
   fontAccent?: string;
   fontTextColor?: string;
   fontMode?: "rekomendasi" | "manual";
+  /** Style storytelling terpilih saat generate. */
+  storytellingName?: string;
+  storytellingDirection?: string;
   createdAtMs: number;
   status: StudioJobStatus;
   assistantMsgId: string | null;
@@ -120,6 +146,7 @@ interface StudioPrefs {
   fontPresetId: string;
   fontPaletteId: string;
   customAccent: string;
+  storytellingId: string;
 }
 
 const PREFS_STORAGE_KEY = "studio_kita_prefs_v1";
@@ -131,6 +158,7 @@ function loadPrefs(): StudioPrefs {
     fontPresetId: "broadcast-biru",
     fontPaletteId: "biru-broadcast",
     customAccent: "",
+    storytellingId: "educational",
   };
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -146,6 +174,7 @@ function loadPrefs(): StudioPrefs {
         /^#[0-9a-f]{6}$/i.test(parsed.customAccent)
           ? parsed.customAccent
           : "",
+      storytellingId: storytellingById(String(parsed.storytellingId ?? "")).id,
     };
   } catch {
     return fallback;
@@ -159,6 +188,10 @@ let selectedFontPresetId = prefs.fontPresetId;
 let selectedFontPaletteId = prefs.fontPaletteId;
 let customAccent = prefs.customAccent;
 let fontRoleFilter: FontRole | "" = "";
+let selectedStorytellingId = prefs.storytellingId;
+/** Style storytelling yang preview suaranya sedang berbunyi (null = diam). */
+let playingStoryId: string | null = null;
+let storyPreviewError = "";
 
 function savePrefs(): void {
   try {
@@ -168,6 +201,7 @@ function savePrefs(): void {
       fontPresetId: selectedFontPresetId,
       fontPaletteId: selectedFontPaletteId,
       customAccent,
+      storytellingId: selectedStorytellingId,
     };
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(data));
   } catch {
@@ -469,7 +503,7 @@ function jobHtml(job: StudioJob): string {
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
-      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
+      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""}${job.storytellingName ? ` · Storytelling: ${escapeHtml(job.storytellingName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
       ${mediaHtml(job.media)}
       ${continueHtml}
@@ -631,8 +665,9 @@ function fontPreviewHtml(preset: FontPreset, palette: FontPalette): string {
   const support = `'${preset.supportFont}', 'Segoe UI', Arial, sans-serif`;
   return `
         <span class="studio-font-preview variant-${preset.variant}" style="${vars}">
-          <span class="studio-font-preview-name" style="font-family:${family}">${escapeHtml(t("SAMPLE NAME"))}</span>
+          <span class="studio-font-preview-name" style="font-family:${family}">${escapeHtml(t("SAMPLE"))}</span>
           <span class="studio-font-preview-sub" style="font-family:${support}">${escapeHtml(t("Job title / caption"))}</span>
+          <span class="studio-font-preview-sentence" style="font-family:${family}">${escapeHtml(t("Blue fire in the crater"))}</span>
         </span>`;
 }
 
@@ -691,12 +726,13 @@ function fontPanelHtml(): string {
         <div class="studio-palette-row">
           ${FONT_PALETTES.map(
             (p) => `
-          <button class="studio-palette-swatch ${p.id === selectedFontPaletteId && !customAccent ? "active" : ""}" data-studio-font-palette="${p.id}" type="button" aria-pressed="${p.id === selectedFontPaletteId && !customAccent}" title="${escapeHtml(p.name)}">
-            <span class="studio-palette-dot" style="background:${p.accent}"></span>
+          <button class="studio-palette-swatch ${p.id === selectedFontPaletteId && !customAccent ? "active" : ""}" data-studio-font-palette="${p.id}" type="button" aria-pressed="${p.id === selectedFontPaletteId && !customAccent}" title="${escapeHtml(p.name)}" style="background:${p.bg};color:${p.text}">
+            <span class="studio-palette-chip" aria-hidden="true"><span style="background:${p.accent}"></span><span style="background:${p.text}"></span><span style="background:${p.sub}"></span></span>
             <span>${escapeHtml(p.name)}</span>
           </button>`
           ).join("")}
-          <label class="studio-palette-swatch studio-palette-custom ${customAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}">
+          <label class="studio-palette-swatch studio-palette-custom ${customAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}" style="background:${palette.bg};color:${palette.text}">
+            <span class="studio-palette-chip studio-palette-chip-custom" style="background:${escapeHtml(customAccent || palette.accent)}" aria-hidden="true"></span>
             <input id="studio-font-custom-color" type="color" value="${escapeHtml(customAccent || palette.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" />
             <span>${escapeHtml(customAccent ? t("Custom {0}", customAccent) : t("Custom color"))}</span>
           </label>
@@ -705,7 +741,89 @@ function fontPanelHtml(): string {
       </section>`;
 }
 
+function storytellingPanelHtml(): string {
+  return `
+      <section class="studio-panel studio-story-panel">
+        <h2 class="studio-title">${escapeHtml(t("Storytelling Style"))}</h2>
+        <p class="studio-note studio-font-workflow">${escapeHtml(t("Pick how the story is told and how the narration voice should sound. Press play to hear a short preview of each voice character; the same sample sentence is used for every style so you can compare."))}</p>
+        <div class="studio-story-grid">
+          ${STORYTELLING_STYLES.map((style) => {
+            const active = style.id === selectedStorytellingId;
+            const playing = playingStoryId === style.id;
+            return `
+          <article class="studio-story-card ${active ? "active" : ""}" data-studio-story-card="${style.id}" aria-pressed="${active}">
+            <div class="studio-story-head">
+              <span class="studio-story-name">${escapeHtml(style.name)}</span>
+              ${active ? `<span class="studio-story-check">${escapeHtml(t("Selected"))}</span>` : ""}
+            </div>
+            <p class="studio-story-desc">${escapeHtml(t(style.descriptionKey))}</p>
+            <p class="studio-story-voice"><strong>${escapeHtml(t("Voice character"))}:</strong> ${escapeHtml(t(style.voiceKey))}</p>
+            <div class="studio-font-roles">
+              <span class="studio-font-role-badge">${escapeHtml(t(style.tempoKey))}</span>
+              <span class="studio-font-role-badge">${escapeHtml(t(style.pitchKey))}</span>
+            </div>
+            <button class="studio-story-play ${playing ? "playing" : ""}" data-studio-story-play="${style.id}" type="button" aria-pressed="${playing}">${escapeHtml(playing ? t("■ Stop preview") : t("▶ Play voice preview"))}</button>
+          </article>`;
+          }).join("")}
+        </div>
+        ${storyPreviewError ? `<div class="studio-form-error">${escapeHtml(storyPreviewError)}</div>` : ""}
+        <p class="studio-note">${escapeHtml(t("The preview uses the built-in Windows voice only to show tempo and intonation — no extra plugin needed. The final video voice follows the selected Muse account, directed by the chosen storytelling style."))}</p>
+      </section>`;
+}
+
+/** Hentikan preview suara storytelling yang sedang berbunyi. */
+function stopStoryPreview(): void {
+  playingStoryId = null;
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {
+    // speechSynthesis tidak tersedia — abaikan.
+  }
+}
+
+/**
+ * Putar preview karakter suara satu style storytelling memakai
+ * speechSynthesis bawaan WebView/Windows. Hanya satu preview berbunyi pada
+ * satu waktu; klik lagi untuk berhenti. Tombol diperbarui langsung di DOM
+ * (tanpa render ulang) agar pemilih lain tidak terganggu.
+ */
+function toggleStoryPreview(style: StorytellingStyle, host: StudioHost): void {
+  if (playingStoryId === style.id) {
+    stopStoryPreview();
+    host.rerender();
+    return;
+  }
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    storyPreviewError = t("Voice preview is not available in this app window. The storytelling style will still be sent as direction to the selected Muse account.");
+    host.rerender();
+    return;
+  }
+  storyPreviewError = "";
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(STORY_PREVIEW_SENTENCE);
+  utterance.lang = "id-ID";
+  utterance.rate = style.rate;
+  utterance.pitch = style.pitch;
+  const voices = synth.getVoices();
+  const indonesian =
+    voices.find((v) => v.lang?.toLowerCase().startsWith("id")) ?? null;
+  if (indonesian) utterance.voice = indonesian;
+  playingStoryId = style.id;
+  const done = () => {
+    if (playingStoryId === style.id) {
+      playingStoryId = null;
+      host.rerender();
+    }
+  };
+  utterance.onend = done;
+  utterance.onerror = done;
+  host.rerender();
+  synth.speak(utterance);
+}
+
 export function renderStudioStage(state: ManagerSnapshot): string {
+  ensureFontPreviewLoaded();
   syncStudioJobs(state);
   const accounts = museAccounts(state);
   if (!accounts.some((a) => a.uuid === selectedUuid)) {
@@ -749,6 +867,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           <textarea id="studio-prompt" class="studio-prompt" rows="5" placeholder="${escapeHtml(t("Describe the scene you want…"))}">${escapeHtml(promptDraft)}</textarea>
           <div class="studio-model-status">${escapeHtml(selectedStyle() ? t("Selected style: {0}", selectedStyle()!.name) : t("No catalog style selected."))}</div>
           <div class="studio-model-status">${escapeHtml(t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, customAccent ? t("Custom {0}", customAccent) : selectedFontPalette().name, fontMode === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
+          <div class="studio-model-status">Storytelling: ${escapeHtml(storytellingById(selectedStorytellingId).name)}</div>
           <div class="studio-row">
             <div class="studio-field">
               <label class="studio-label" for="studio-ratio-select">${escapeHtml(t("Aspect ratio"))}</label>
@@ -788,6 +907,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
         </section>
       </div>
       <div class="studio-catalogs-wrap">${styleCatalogHtml()}${fontPanelHtml()}</div>
+      <div class="studio-story-wrap">${storytellingPanelHtml()}</div>
     </main>`;
 }
 
@@ -806,6 +926,8 @@ function typographyLines(
     | "fontPaletteName"
     | "fontAccent"
     | "fontTextColor"
+    | "storytellingName"
+    | "storytellingDirection"
   >
 ): string[] {
   const preset = selectedFontPreset();
@@ -825,7 +947,24 @@ function typographyLines(
   ];
 }
 
-function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote" | "fontStyleName" | "fontFamily" | "fontSupportFamily" | "fontCharacter" | "fontPaletteName" | "fontAccent" | "fontTextColor">): string {
+/**
+ * Arahan storytelling + karakter suara anti-"AI slop" untuk akun Muse.
+ * Job lama tanpa data storytelling memakai pilihan saat ini.
+ */
+function storytellingLines(
+  job: Pick<StudioJob, "storytellingName" | "storytellingDirection">
+): string[] {
+  const style = storytellingById(selectedStorytellingId);
+  const name = job.storytellingName ?? style.name;
+  const direction = job.storytellingDirection ?? style.direction;
+  return [
+    `- Style storytelling WAJIB: ${name}. ${direction}.`,
+    "- Narasi/suara WAJIB terdengar seperti manusia bercerita, BUKAN suara AI yang datar (hindari AI slop): intonasi naik-turun natural mengikuti makna kalimat, tempo bervariasi (melambat di momen penting, mengalir di bagian penjelasan), jeda napas alami antar kalimat dan sebelum kalimat kunci, penekanan pada kata kunci, pengucapan Bahasa Indonesia yang jelas dan natural, emosi sesuai style storytelling di atas.",
+    "- Hindari: nada robotik/monoton, membaca terlalu cepat tanpa jeda, intonasi yang sama di semua kalimat, membaca tanda baca dengan suara, dan pengucapan kaku seperti mesin. Bila storyboard menyediakan narasi, ucapkan isinya dengan karakter suara ini tanpa mengubah fakta; sesuaikan panjang jeda dengan ritme adegan, jangan memadatkan narasi.",
+  ];
+}
+
+function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote" | "fontStyleName" | "fontFamily" | "fontSupportFamily" | "fontCharacter" | "fontPaletteName" | "fontAccent" | "fontTextColor" | "storytellingName" | "storytellingDirection">): string {
   const lines = [
     "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
@@ -851,6 +990,7 @@ function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | 
     );
   }
   lines.push(...typographyLines(job));
+  lines.push(...storytellingLines(job));
   if (job.hasReference) {
     lines.push(
       "- Gambar terlampir adalah referensi/frame awal: gunakan sebagai acuan visual dan titik awal adegan."
@@ -882,6 +1022,7 @@ function buildContinueCommand(job: StudioJob): string {
       ? [`- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan menjadi satu file video akhir sebelum dikirim; jangan kirim segmen terpisah sebagai hasil akhir.`]
       : []),
     ...typographyLines(job),
+    ...storytellingLines(job),
     "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan.",
     "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini. Jangan kirim gambar diam lagi sebagai hasil akhir, jangan berhenti di tengah, dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai.",
   ].join("\n");
@@ -1016,6 +1157,18 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       host.rerender();
       return;
     }
+    const storyPlay = target.closest<HTMLButtonElement>("[data-studio-story-play]");
+    if (storyPlay) {
+      toggleStoryPreview(storytellingById(storyPlay.dataset.studioStoryPlay ?? ""), host);
+      return;
+    }
+    const storyCard = target.closest<HTMLElement>("[data-studio-story-card]");
+    if (storyCard) {
+      selectedStorytellingId = storytellingById(storyCard.dataset.studioStoryCard ?? "").id;
+      savePrefs();
+      host.rerender();
+      return;
+    }
     const paletteBtn = target.closest<HTMLButtonElement>("[data-studio-font-palette]");
     if (paletteBtn) {
       selectedFontPaletteId = fontPaletteById(paletteBtn.dataset.studioFontPalette ?? "").id;
@@ -1034,6 +1187,8 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     root
       .querySelectorAll<HTMLElement>(".studio-font-preview")
       .forEach((el) => el.style.setProperty("--font-accent", value));
+    const chip = root.querySelector<HTMLElement>(".studio-palette-chip-custom");
+    if (chip) chip.style.background = value;
   });
   customColor?.addEventListener("change", (ev) => {
     customAccent = (ev.currentTarget as HTMLInputElement).value;
@@ -1149,6 +1304,8 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     fontAccent: selectedFontPalette().accent,
     fontTextColor: selectedFontPalette().text,
     fontMode,
+    storytellingName: storytellingById(selectedStorytellingId).name,
+    storytellingDirection: storytellingById(selectedStorytellingId).direction,
     createdAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
