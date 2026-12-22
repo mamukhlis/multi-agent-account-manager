@@ -3450,7 +3450,7 @@ impl SessionManager {
               && entry.paint_ready
               && entry.popup_label.is_none()
               && entry.last_used_ms > 0
-              && now.saturating_sub(entry.last_used_ms) >= 180_000
+              && now.saturating_sub(entry.last_used_ms) >= 60_000
               && locked.active_slot.as_ref().map(|s| &s.account_key) != Some(*k)
               && !locked.desktop_extra_webviews.iter().any(|(ek, ..)| ek == *k)
               && locked.in_flight_group_members.get(*k).copied().unwrap_or(0) == 0

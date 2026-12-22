@@ -1897,6 +1897,7 @@ impl SessionManager {
       WEBVIEW_AUTO_APPROVE_WATCHER_JS,
     ))
     .initialization_script(BACKGROUND_RAF_INIT_JS)
+    .initialization_script(ERROR_SCREEN_RECOVERY_INIT_JS)
     .initialization_script(crate::site_adapters::NET_HOOK_INIT_JS)
     .initialization_script(PROTOCOL_CAPTURE_INIT_JS)
     .initialization_script(desktop_bridge_js.to_string())
@@ -4537,6 +4538,12 @@ impl SessionManager {
       let mut consecutive_auth_ticks: u32 = 0;
       let mut consecutive_logged_out: u8 = 0;
       let mut consecutive_page_error: u8 = 0;
+      // Pemulihan otomatis layar error web Muse ("Something went wrong"
+      // saat pindah main chat <-> side chat): reload WebView yang terlihat
+      // maks. 3x beruntun, jeda antar-reload min. 60 detik, reset setelah
+      // halaman sehat lagi. Sesi login tidak disentuh (reload biasa).
+      let mut auto_reload_count: u8 = 0;
+      let mut last_auto_reload_at: Option<std::time::Instant> = None;
       let mut stale_session_reset_done = false;
       let mut has_confirmed_auth = false;
       let mut meta_center_probed = false;
@@ -4688,6 +4695,8 @@ impl SessionManager {
           consecutive_auth_ticks = consecutive_auth_ticks.saturating_add(1);
           consecutive_logged_out = 0;
           consecutive_page_error = 0;
+          auto_reload_count = 0;
+          last_auto_reload_at = None;
           stale_session_reset_done = false;
           if key.provider_id.is_muse() && resolved_identity.is_none() && !meta_center_probed {
             let needs_meta_probe = {
@@ -4800,9 +4809,26 @@ impl SessionManager {
               .record_page_error_diag(&key, &probe.page_error, &probe.page_diag)
               .await;
             mgr
-              .apply_page_error_state(&app, key.clone(), view_instance_id, probe.page_error)
+              .apply_page_error_state(&app, key.clone(), view_instance_id, probe.page_error.clone())
               .await;
-            next_delay_ms = Some(if tick_count < 6 { 950 } else { 6500 });
+            // Auto-reload hanya untuk WebView yang sedang terlihat dan
+            // tidak sedang menjalankan job grup; anti-loop di atas.
+            let reload_due = last_auto_reload_at
+              .map(|at| at.elapsed() >= std::time::Duration::from_secs(60))
+              .unwrap_or(true);
+            let busy_in_group = {
+              let locked = mgr.inner.lock().await;
+              locked.in_flight_group_members.get(&key).copied().unwrap_or(0) > 0
+            };
+            if is_visible && !busy_in_group && auto_reload_count < 3 && reload_due {
+              auto_reload_count = auto_reload_count.saturating_add(1);
+              last_auto_reload_at = Some(std::time::Instant::now());
+              consecutive_page_error = 0;
+              let _ = main_wv.eval("window.location.reload();");
+              next_delay_ms = Some(2_500);
+            } else {
+              next_delay_ms = Some(if tick_count < 6 { 950 } else { 6500 });
+            }
           } else {
             next_delay_ms = Some(400);
           }

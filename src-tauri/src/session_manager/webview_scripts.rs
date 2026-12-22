@@ -307,6 +307,65 @@ pub(super) const BACKGROUND_RAF_INIT_JS: &str = r#"(() => {
   } catch (_) {}
 })()"#;
 
+
+#[cfg(desktop)]
+pub(super) const ERROR_SCREEN_RECOVERY_INIT_JS: &str = r#"(() => {
+  try {
+    if (window !== window.top) return;
+    if (window.__maamErrorRecoveryInstalled) return;
+    window.__maamErrorRecoveryInstalled = true;
+    const KEY = '__maam_error_recovery_v1';
+    let timer = null;
+    const readState = () => {
+      try { return JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch (_) { return {}; }
+    };
+    const writeState = (st) => {
+      try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch (_) {}
+    };
+    const check = () => {
+      timer = null;
+      try {
+        const host = (location.hostname || '').toLowerCase();
+        if (!(host === 'muse.ai' || host.endsWith('.muse.ai'))) return;
+        if (!document.body) return;
+        const hasComposer = Boolean(document.querySelector('textarea, [contenteditable="true"]'));
+        if (hasComposer) {
+          // Halaman sehat: reset jatah pemulihan.
+          if (readState().count) writeState({});
+          return;
+        }
+        // Layar error DOM-nya kecil; halaman chat besar dilewati agar
+        // pemeriksaan ini tidak memaksa layout mahal saat streaming.
+        if (document.body.querySelectorAll('*').length > 300) return;
+        const txt = (document.body.innerText || '').trim();
+        if (txt.length > 240) return;
+        if (!/(?:^|\n)\s*(?:Something went wrong|Application Error)\s*(?:\n|$)/.test(txt)) return;
+        const now = Date.now();
+        const st = readState();
+        const count = Number(st.count || 0);
+        const last = Number(st.last || 0);
+        // Anti-loop: maks. 3 reload, jeda min. 60 detik antar-reload.
+        if (count >= 3 || (last && now - last < 60000)) return;
+        writeState({ count: count + 1, last: now });
+        window.location.reload();
+      } catch (_) {}
+    };
+    const schedule = () => {
+      if (timer !== null) return;
+      timer = setTimeout(check, 800);
+    };
+    const start = () => {
+      try {
+        const obs = new MutationObserver(schedule);
+        obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+      } catch (_) {}
+      schedule();
+    };
+    if (document.documentElement) start();
+    else document.addEventListener('DOMContentLoaded', start, { once: true });
+  } catch (_) {}
+})()"#;
+
 pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__maamAutoApproveWatcher) {
         window.__maamAutoApproveWatcher = true;
         const DANGER_RE = /注销(?:账号|账户)|退出登录|退出账户|确认退出|删除账号|删除账户|停用账号|永久封禁|确认支付|确认付款|立即购买|确认订阅|充值|转账|更改邮箱|delete\s+(?:my\s+)?account|logout|log\s+out|sign\s+out|payment\s+checkout|purchase\s+now|transfer\s+money|deactivate\s+account|reset\s+account/i;
@@ -2297,9 +2356,16 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         const label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim();
         return /^(?:重试|Try again|退出|Log out)$/i.test(label);
       });
+      // Layar error Muse kadang hanya menampilkan ikon + "Something went
+      // wrong" tanpa tombol Retry/Log out (terjadi saat pindah main chat
+      // <-> side chat). Syarat tombol saja membuat layar itu lolos deteksi,
+      // jadi teks error + isi halaman yang sangat pendek juga dihitung
+      // error. Composer sudah dipastikan tidak ada di cabang ini, dan
+      // batas panjang mencegah false positive dari isi chat yang memuat
+      // frasa yang sama.
       const isErrorScreen =
         /(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(getBodyText()) &&
-        hasErrorActionBtn;
+        (hasErrorActionBtn || getBodyText().trim().length <= 240);
       const isDegradedMuseSettings =
         host.endsWith('muse.ai') &&
         /(?:Meta\s*账户|Meta\s*Account)/i.test(getBodyText()) &&
@@ -3721,7 +3787,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
         const label = ((el.innerText || el.getAttribute('aria-label') || '') + '').trim();
         return /^(?:重试|Try again|退出|Log out)$/i.test(label);
       });
-      if (/^\/blocked\b/.test(path) || (/(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(bodyTxt) && hasRetryBtn)) {
+      if (/^\/blocked\b/.test(path) || (/(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(bodyTxt) && (hasRetryBtn || bodyTxt.trim().length <= 240))) {
         return JSON.stringify({ ok: false, status: 'page_error', error: '该账号页面出错，请检查代理或清理重登' });
       }
       if (host.includes('hark.com')) {

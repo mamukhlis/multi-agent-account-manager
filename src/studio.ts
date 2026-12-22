@@ -40,8 +40,8 @@ import {
 import "./studio.css";
 
 /**
- * Muat font preview Style Font lewat <link> Google Fonts (selain @import di
- * CSS yang kadang tidak dieksekusi bundler/WebView). CSP aplikasi sudah
+ * Muat font preview Style Font lewat satu <link> Google Fonts, hanya saat
+ * halaman Studio dibuka. CSP aplikasi sudah
  * mengizinkan fonts.googleapis.com + fonts.gstatic.com. Bila offline, link
  * gagal diam-diam dan preview jatuh ke font stack sistem.
  */
@@ -629,12 +629,12 @@ function mediaHtml(media: GroupMediaAttachment[]): string {
         const src = m.localPath
           ? `data-cache-file="${escapeHtml(m.localPath)}"`
           : `src="${escapeHtml(m.url)}"`;
-        return `<div class="studio-media-item"><video class="studio-media-video" ${src} controls preload="metadata"></video><div class="studio-media-ops">${saveBtn}</div></div>`;
+        return `<div class="studio-media-item"><video class="studio-media-video" ${src} controls preload="none"></video><div class="studio-media-ops">${saveBtn}</div></div>`;
       }
       const src = m.localPath
         ? `data-cache-file="${escapeHtml(m.localPath)}"`
         : `src="${escapeHtml(m.url)}"`;
-      return `<div class="studio-media-item"><img class="studio-media-img" ${src} alt="${name}" /><div class="studio-media-ops">${saveBtn}</div></div>`;
+      return `<div class="studio-media-item"><img class="studio-media-img" ${src} alt="${name}" loading="lazy" decoding="async" /><div class="studio-media-ops">${saveBtn}</div></div>`;
     })
     .join("")}</div>`;
 }
@@ -738,7 +738,7 @@ function storyboardPreviewHtml(): string {
       (scene, i) => `
       <article class="studio-scene-card">
         <div class="studio-scene-visual">
-          ${style ? `<img src="${escapeHtml(style.thumb)}" alt="${escapeHtml(style.name)}" loading="lazy" />` : `<span class="studio-scene-visual-empty">${escapeHtml(ratio)}</span>`}
+          ${style ? `<img src="${escapeHtml(style.thumb)}" alt="${escapeHtml(style.name)}" loading="lazy" decoding="async" />` : `<span class="studio-scene-visual-empty">${escapeHtml(ratio)}</span>`}
           <span class="studio-scene-badge">${escapeHtml(t("Text preview"))}</span>
         </div>
         <div class="studio-scene-body">
@@ -782,7 +782,7 @@ function styleGridHtml(): string {
     .map(
       (st) => `
       <button class="studio-style-card ${st.name === selectedStyleName ? "active" : ""}" data-studio-style="${escapeHtml(st.name)}" type="button" aria-pressed="${st.name === selectedStyleName}">
-        <img src="${escapeHtml(st.thumb)}" alt="${escapeHtml(st.name)}" loading="lazy" />
+        <img src="${escapeHtml(st.thumb)}" alt="${escapeHtml(st.name)}" loading="lazy" decoding="async" />
         <span class="studio-style-name">${escapeHtml(st.name)}</span>
         <span class="studio-style-group">${escapeHtml(st.group)}</span>
         ${st.note ? `<span class="studio-style-note">${escapeHtml(st.note)}</span>` : ""}

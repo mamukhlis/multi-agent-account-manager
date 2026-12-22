@@ -57,6 +57,7 @@ if (typeof window !== "undefined") {
 }
 import "./styles.css";
 import { bindStudioEvents, renderStudioStage } from "./studio";
+import { createCoalescedRenderer } from "./render-throttle";
 import {
   attachLiquidLens,
   animateModalMorphClose,
@@ -17162,7 +17163,16 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   `;
 }
 
+// Render dari event snapshot digabung maks. ~1,4x/detik agar streaming
+// generate tidak me-render ulang seluruh shell + Studio pada tiap event.
+// Render langsung (klik user dll.) tetap segera dan dicatat markRun().
+const stateRenderCoalescer = createCoalescedRenderer(() => {
+  render();
+  restoreScrollPosition();
+}, 700);
+
 function render(): void {
+  stateRenderCoalescer.markRun();
   const root = document.querySelector<HTMLElement>("#app");
   if (!root || !snapshot) return;
   document.documentElement.dataset.platform = snapshot.platform;
@@ -29138,8 +29148,28 @@ async function bootstrap(): Promise<void> {
     if (snapshot!.activeAccount || !snapshot!.switchingAccount) {
       optimisticSwitching = null;
     }
-    render();
-    restoreScrollPosition();
+    // Perubahan kritis tampil segera; sisanya (streaming/status berkala)
+    // digabung oleh coalescer agar aplikasi ringan saat generate berjalan.
+    const accountKeyId = (k: { providerId: string; uuid: string } | null) =>
+      k ? `${k.providerId}:${k.uuid}` : "";
+    const hasWaitingApproval = (s: ManagerSnapshot | null) =>
+      (s?.cueDirectChats ?? []).some((chat) =>
+        chat.messages.some((m) => m.status === "waiting_approval")
+      );
+    const authStatesChanged =
+      !prevSnapshot ||
+      prevSnapshot.accounts.length !== nextSnapshot.accounts.length ||
+      nextSnapshot.accounts.some(
+        (acc, i) => acc.authState !== prevSnapshot.accounts[i]?.authState
+      );
+    const criticalRender =
+      accountKeyId(prevSnapshot?.activeAccount ?? null) !==
+        accountKeyId(nextSnapshot.activeAccount) ||
+      accountKeyId(prevSnapshot?.switchingAccount ?? null) !==
+        accountKeyId(nextSnapshot.switchingAccount) ||
+      authStatesChanged ||
+      (hasWaitingApproval(nextSnapshot) && !hasWaitingApproval(prevSnapshot));
+    stateRenderCoalescer.request(criticalRender);
       }),
       3000,
       "listen:manager-state-changed"
