@@ -21,6 +21,16 @@ import type {
   ManagerSnapshot,
 } from "./types";
 import { STUDIO_STYLES, STUDIO_STYLE_GROUPS } from "./studio-styles";
+import {
+  FONT_PALETTES,
+  FONT_PRESETS,
+  fontPaletteById,
+  fontPresetById,
+  recommendFontForStyle,
+  type FontPalette,
+  type FontPreset,
+  type FontRole,
+} from "./studio-fonts";
 import "./studio.css";
 
 export interface StudioHost {
@@ -49,6 +59,15 @@ interface StudioJob {
   hasReference: boolean;
   styleName?: string;
   styleNote?: string;
+  /** Paket tipografi terpilih saat generate (preset font + warna). */
+  fontStyleName?: string;
+  fontFamily?: string;
+  fontSupportFamily?: string;
+  fontCharacter?: string;
+  fontPaletteName?: string;
+  fontAccent?: string;
+  fontTextColor?: string;
+  fontMode?: "rekomendasi" | "manual";
   createdAtMs: number;
   status: StudioJobStatus;
   assistantMsgId: string | null;
@@ -85,10 +104,109 @@ let previewScenes: string[] | null = null;
 let promptDraft = "";
 let reference: ReferenceImage | null = null;
 let formError = "";
-let selectedStyleName = "";
 let styleSearch = "";
 let styleGroupFilter = "";
 let dispatching = false;
+
+/**
+ * Pilihan style animasi + paket font yang dipertahankan antar-render dan
+ * antar-restart aplikasi (localStorage). Mode "rekomendasi": preset font dan
+ * warna mengikuti style animasi terpilih. Mode "manual": pilihan Andro tidak
+ * ditimpa saat style animasi diganti.
+ */
+interface StudioPrefs {
+  styleName: string;
+  fontMode: "rekomendasi" | "manual";
+  fontPresetId: string;
+  fontPaletteId: string;
+  customAccent: string;
+}
+
+const PREFS_STORAGE_KEY = "studio_kita_prefs_v1";
+
+function loadPrefs(): StudioPrefs {
+  const fallback: StudioPrefs = {
+    styleName: "",
+    fontMode: "rekomendasi",
+    fontPresetId: "broadcast-biru",
+    fontPaletteId: "biru-broadcast",
+    customAccent: "",
+  };
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<StudioPrefs>;
+    return {
+      styleName: typeof parsed.styleName === "string" ? parsed.styleName : "",
+      fontMode: parsed.fontMode === "manual" ? "manual" : "rekomendasi",
+      fontPresetId: fontPresetById(String(parsed.fontPresetId ?? "")).id,
+      fontPaletteId: fontPaletteById(String(parsed.fontPaletteId ?? "")).id,
+      customAccent:
+        typeof parsed.customAccent === "string" &&
+        /^#[0-9a-f]{6}$/i.test(parsed.customAccent)
+          ? parsed.customAccent
+          : "",
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+const prefs = loadPrefs();
+let selectedStyleName = prefs.styleName;
+let fontMode: "rekomendasi" | "manual" = prefs.fontMode;
+let selectedFontPresetId = prefs.fontPresetId;
+let selectedFontPaletteId = prefs.fontPaletteId;
+let customAccent = prefs.customAccent;
+let fontRoleFilter: FontRole | "" = "";
+
+function savePrefs(): void {
+  try {
+    const data: StudioPrefs = {
+      styleName: selectedStyleName,
+      fontMode,
+      fontPresetId: selectedFontPresetId,
+      fontPaletteId: selectedFontPaletteId,
+      customAccent,
+    };
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Gagal menyimpan preferensi lokal — abaikan.
+  }
+}
+
+function selectedFontPreset(): FontPreset {
+  return fontPresetById(selectedFontPresetId);
+}
+
+/** Palet efektif: palet terpilih, dengan aksen custom bila Andro memilihnya. */
+function selectedFontPalette(): FontPalette {
+  const base = fontPaletteById(selectedFontPaletteId);
+  return customAccent ? { ...base, accent: customAccent } : base;
+}
+
+function fontRecommendation() {
+  const style = selectedStyle();
+  return recommendFontForStyle(style?.name ?? "", style?.group ?? "");
+}
+
+/** Terapkan rekomendasi Muse untuk style animasi saat ini. */
+function applyFontRecommendation(): void {
+  const rec = fontRecommendation();
+  selectedFontPresetId = rec.presetId;
+  selectedFontPaletteId = rec.paletteId;
+  customAccent = "";
+}
+
+/** Style animasi berubah: di mode rekomendasi, font+warna mengikuti. */
+function onAnimationStyleChanged(): void {
+  if (fontMode === "rekomendasi") applyFontRecommendation();
+  savePrefs();
+}
+
+// Saat aplikasi dibuka di mode rekomendasi, samakan font+warna dengan
+// style animasi tersimpan (mis. setelah update aplikasi).
+if (fontMode === "rekomendasi") applyFontRecommendation();
 
 function loadJobs(): StudioJob[] {
   try {
@@ -351,7 +469,7 @@ function jobHtml(job: StudioJob): string {
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
-      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
+      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
       ${mediaHtml(job.media)}
       ${continueHtml}
@@ -488,6 +606,105 @@ function styleCatalogHtml(): string {
       </section>`;
 }
 
+const FONT_ROLES: { id: FontRole | ""; labelKey: string }[] = [
+  { id: "", labelKey: "All" },
+  { id: "subtitle", labelKey: "Subtitle" },
+  { id: "title", labelKey: "Title" },
+  { id: "lower", labelKey: "Lower-third" },
+  { id: "upper", labelKey: "Upper (source/credit)" },
+];
+
+function fontRoleLabel(role: FontRole): string {
+  return t(FONT_ROLES.find((r) => r.id === role)?.labelKey ?? role);
+}
+
+/**
+ * Preview mini lower-third meniru gambar referensi: nama besar + jabatan
+ * kecil di atas latar gelap, memakai warna palet terpilih dan font preset
+ * (Google Fonts bila online, fallback font sistem bila offline).
+ */
+function fontPreviewHtml(preset: FontPreset, palette: FontPalette): string {
+  const vars =
+    `--font-accent:${palette.accent};--font-text:${palette.text};` +
+    `--font-sub:${palette.sub};--font-bg:${palette.bg};--font-on-accent:${palette.onAccent}`;
+  const family = `'${preset.font}', 'Segoe UI', Arial, sans-serif`;
+  const support = `'${preset.supportFont}', 'Segoe UI', Arial, sans-serif`;
+  return `
+        <span class="studio-font-preview variant-${preset.variant}" style="${vars}">
+          <span class="studio-font-preview-name" style="font-family:${family}">${escapeHtml(t("SAMPLE NAME"))}</span>
+          <span class="studio-font-preview-sub" style="font-family:${support}">${escapeHtml(t("Job title / caption"))}</span>
+        </span>`;
+}
+
+function fontGridHtml(): string {
+  const palette = selectedFontPalette();
+  const rec = fontRecommendation();
+  const list = FONT_PRESETS.filter(
+    (p) => !fontRoleFilter || p.roles.includes(fontRoleFilter)
+  );
+  if (list.length === 0) {
+    return `<div class="studio-empty-note">${escapeHtml(t("No font styles fit this role."))}</div>`;
+  }
+  return list
+    .map((preset) => {
+      const active = preset.id === selectedFontPresetId;
+      const recommended = preset.id === rec.presetId;
+      return `
+      <button class="studio-font-card ${active ? "active" : ""}" data-studio-font-preset="${preset.id}" type="button" aria-pressed="${active}">
+        ${fontPreviewHtml(preset, palette)}
+        <span class="studio-style-name">${escapeHtml(preset.name)}</span>
+        <span class="studio-style-group">${escapeHtml(preset.font)} + ${escapeHtml(preset.supportFont)}</span>
+        <span class="studio-font-roles">${preset.roles.map((r) => `<span class="studio-font-role-badge">${escapeHtml(fontRoleLabel(r))}</span>`).join("")}</span>
+        ${recommended ? `<span class="studio-font-rec-badge">${escapeHtml(selectedStyle() ? t("Recommended for {0}", selectedStyle()!.name) : t("Muse recommendation"))}</span>` : ""}
+        ${active ? `<span class="studio-style-check">${escapeHtml(t("Selected"))}</span>` : ""}
+      </button>`;
+    })
+    .join("");
+}
+
+function fontPanelHtml(): string {
+  const preset = selectedFontPreset();
+  const palette = selectedFontPalette();
+  const rec = fontRecommendation();
+  const style = selectedStyle();
+  return `
+      <section class="studio-panel studio-font-panel">
+        <h2 class="studio-title">${escapeHtml(t("Font Style"))}</h2>
+        <p class="studio-note studio-font-workflow">${escapeHtml(t("Workflow: pick the animation style first, then Muse recommends a matching font and color. You can change them anytime; your manual choice will not be overwritten."))}</p>
+        <div class="studio-seg studio-font-mode" role="group" aria-label="${escapeHtml(t("Font Style"))}">
+          <button class="studio-seg-btn ${fontMode === "rekomendasi" ? "active" : ""}" data-studio-font-mode="rekomendasi" type="button">${escapeHtml(t("Muse recommendation"))}</button>
+          <button class="studio-seg-btn ${fontMode === "manual" ? "active" : ""}" data-studio-font-mode="manual" type="button">${escapeHtml(t("Pick my own"))}</button>
+        </div>
+        <div class="studio-model-status">${escapeHtml(
+          fontMode === "rekomendasi"
+            ? t("Recommended for {0}: {1} · {2} — {3}", style?.name ?? t("Free / let the AI decide"), fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name, rec.reason)
+            : t("Your choice: {0} · {1}", preset.name, customAccent ? t("Custom color {0}", customAccent) : palette.name)
+        )}</div>
+        <div class="studio-seg studio-style-filters" role="group" aria-label="${escapeHtml(t("Font role"))}">
+          ${FONT_ROLES.map(
+            (r) =>
+              `<button class="studio-seg-btn ${fontRoleFilter === r.id ? "active" : ""}" data-studio-font-role="${r.id}" type="button">${escapeHtml(t(r.labelKey))}</button>`
+          ).join("")}
+        </div>
+        <div class="studio-font-grid">${fontGridHtml()}</div>
+        <label class="studio-label">${escapeHtml(t("Color preference"))}</label>
+        <div class="studio-palette-row">
+          ${FONT_PALETTES.map(
+            (p) => `
+          <button class="studio-palette-swatch ${p.id === selectedFontPaletteId && !customAccent ? "active" : ""}" data-studio-font-palette="${p.id}" type="button" aria-pressed="${p.id === selectedFontPaletteId && !customAccent}" title="${escapeHtml(p.name)}">
+            <span class="studio-palette-dot" style="background:${p.accent}"></span>
+            <span>${escapeHtml(p.name)}</span>
+          </button>`
+          ).join("")}
+          <label class="studio-palette-swatch studio-palette-custom ${customAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}">
+            <input id="studio-font-custom-color" type="color" value="${escapeHtml(customAccent || palette.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" />
+            <span>${escapeHtml(customAccent ? t("Custom {0}", customAccent) : t("Custom color"))}</span>
+          </label>
+        </div>
+        <p class="studio-note">${escapeHtml(t("The chosen font package applies to subtitle, title, lower-third, and upper (source/credit) text. It is sent as an instruction to the selected Muse account; the result follows that account's capability."))}</p>
+      </section>`;
+}
+
 export function renderStudioStage(state: ManagerSnapshot): string {
   syncStudioJobs(state);
   const accounts = museAccounts(state);
@@ -531,6 +748,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           <label class="studio-label" for="studio-prompt">${escapeHtml(t("Prompt"))}</label>
           <textarea id="studio-prompt" class="studio-prompt" rows="5" placeholder="${escapeHtml(t("Describe the scene you want…"))}">${escapeHtml(promptDraft)}</textarea>
           <div class="studio-model-status">${escapeHtml(selectedStyle() ? t("Selected style: {0}", selectedStyle()!.name) : t("No catalog style selected."))}</div>
+          <div class="studio-model-status">${escapeHtml(t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, customAccent ? t("Custom {0}", customAccent) : selectedFontPalette().name, fontMode === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
           <div class="studio-row">
             <div class="studio-field">
               <label class="studio-label" for="studio-ratio-select">${escapeHtml(t("Aspect ratio"))}</label>
@@ -569,11 +787,45 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           }
         </section>
       </div>
-      <div class="studio-catalog-wrap">${styleCatalogHtml()}</div>
+      <div class="studio-catalogs-wrap">${styleCatalogHtml()}${fontPanelHtml()}</div>
     </main>`;
 }
 
-function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote">): string {
+/**
+ * Instruksi tipografi wajib untuk akun Muse: paket font terpilih diterapkan
+ * konsisten ke subtitle, title, lower-third, dan upper (source/credit).
+ * Job lama tanpa data font memakai pilihan font saat ini.
+ */
+function typographyLines(
+  job: Pick<
+    StudioJob,
+    | "fontStyleName"
+    | "fontFamily"
+    | "fontSupportFamily"
+    | "fontCharacter"
+    | "fontPaletteName"
+    | "fontAccent"
+    | "fontTextColor"
+  >
+): string[] {
+  const preset = selectedFontPreset();
+  const palette = selectedFontPalette();
+  const name = job.fontStyleName ?? preset.name;
+  const font = job.fontFamily ?? preset.font;
+  const support = job.fontSupportFamily ?? preset.supportFont;
+  const character = job.fontCharacter ?? preset.character;
+  const paletteName = job.fontPaletteName ?? palette.name;
+  const accent = job.fontAccent ?? palette.accent;
+  const textColor = job.fontTextColor ?? palette.text;
+  return [
+    `- Style font / tipografi WAJIB: "${name}" — font utama ${font}, font pendukung ${support} (Google Fonts; bila font persisnya tidak tersedia, dekati karakternya sedekat mungkin). Karakter: ${character}.`,
+    `- Warna tipografi: palet "${paletteName}", warna aksen ${accent}, warna teks utama ${textColor}. Pakai warna aksen untuk blok/garis/outline/highlight, bukan mengganti seluruh teks menjadi warna aksen.`,
+    "- Terapkan paket font yang sama secara konsisten di seluruh video untuk semua teks layar: title/judul besar dan mencolok; subtitle di bagian bawah, terbaca jelas dengan outline atau bayangan gelap dan kontras tinggi terhadap latar; lower-third berisi nama besar + jabatan/keterangan kecil di bawahnya; upper (source/credit) kecil di bagian atas untuk sumber/kredit bila ada.",
+    "- Teks layar harus selalu terbaca, tidak menutupi subjek utama, tidak terpotong tepi frame, dan ejaannya persis seperti pada prompt/storyboard.",
+  ];
+}
+
+function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote" | "fontStyleName" | "fontFamily" | "fontSupportFamily" | "fontCharacter" | "fontPaletteName" | "fontAccent" | "fontTextColor">): string {
   const lines = [
     "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
@@ -598,6 +850,7 @@ function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | 
       `- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan semuanya menjadi satu file video akhir sebelum dikirim; jangan kirim segmen-segmen terpisah sebagai hasil akhir.`
     );
   }
+  lines.push(...typographyLines(job));
   if (job.hasReference) {
     lines.push(
       "- Gambar terlampir adalah referensi/frame awal: gunakan sebagai acuan visual dan titik awal adegan."
@@ -628,6 +881,7 @@ function buildContinueCommand(job: StudioJob): string {
     ...(job.durationSec !== null && job.durationSec > 10
       ? [`- Durasi sekitar ${job.durationSec} detik dalam SATU file video akhir. Bila kemampuanmu per klip terbatas, buat beberapa segmen berurutan lalu gabungkan menjadi satu file video akhir sebelum dikirim; jangan kirim segmen terpisah sebagai hasil akhir.`]
       : []),
+    ...typographyLines(job),
     "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan.",
     "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini. Jangan kirim gambar diam lagi sebagai hasil akhir, jangan berhenti di tengah, dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai.",
   ].join("\n");
@@ -724,6 +978,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     if (card) {
       const name = card.dataset.studioStyle ?? "";
       selectedStyleName = selectedStyleName === name ? "" : name;
+      onAnimationStyleChanged();
       host.rerender();
       return;
     }
@@ -735,8 +990,56 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     }
     if (target.closest("#studio-style-free")) {
       selectedStyleName = "";
+      onAnimationStyleChanged();
+      host.rerender();
+      return;
+    }
+    const fontModeBtn = target.closest<HTMLButtonElement>("[data-studio-font-mode]");
+    if (fontModeBtn) {
+      fontMode = fontModeBtn.dataset.studioFontMode === "manual" ? "manual" : "rekomendasi";
+      if (fontMode === "rekomendasi") applyFontRecommendation();
+      savePrefs();
+      host.rerender();
+      return;
+    }
+    const fontRoleBtn = target.closest<HTMLButtonElement>("[data-studio-font-role]");
+    if (fontRoleBtn) {
+      fontRoleFilter = (fontRoleBtn.dataset.studioFontRole ?? "") as FontRole | "";
+      host.rerender();
+      return;
+    }
+    const fontCard = target.closest<HTMLButtonElement>("[data-studio-font-preset]");
+    if (fontCard) {
+      selectedFontPresetId = fontPresetById(fontCard.dataset.studioFontPreset ?? "").id;
+      fontMode = "manual";
+      savePrefs();
+      host.rerender();
+      return;
+    }
+    const paletteBtn = target.closest<HTMLButtonElement>("[data-studio-font-palette]");
+    if (paletteBtn) {
+      selectedFontPaletteId = fontPaletteById(paletteBtn.dataset.studioFontPalette ?? "").id;
+      customAccent = "";
+      fontMode = "manual";
+      savePrefs();
       host.rerender();
     }
+  });
+
+  const customColor = root.querySelector<HTMLInputElement>("#studio-font-custom-color");
+  customColor?.addEventListener("input", (ev) => {
+    // Preview langsung berubah tanpa render ulang (render ulang akan
+    // menutup pemilih warna sistem yang sedang terbuka).
+    const value = (ev.currentTarget as HTMLInputElement).value;
+    root
+      .querySelectorAll<HTMLElement>(".studio-font-preview")
+      .forEach((el) => el.style.setProperty("--font-accent", value));
+  });
+  customColor?.addEventListener("change", (ev) => {
+    customAccent = (ev.currentTarget as HTMLInputElement).value;
+    fontMode = "manual";
+    savePrefs();
+    host.rerender();
   });
 
   root.querySelector<HTMLButtonElement>("#studio-generate-btn")?.addEventListener("click", () => {
@@ -836,6 +1139,16 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     hasReference: Boolean(reference),
     styleName: selectedStyle()?.name,
     styleNote: selectedStyle()?.note || undefined,
+    fontStyleName: selectedFontPreset().name,
+    fontFamily: selectedFontPreset().font,
+    fontSupportFamily: selectedFontPreset().supportFont,
+    fontCharacter: selectedFontPreset().character,
+    fontPaletteName: customAccent
+      ? `${selectedFontPalette().name} (aksen custom)`
+      : selectedFontPalette().name,
+    fontAccent: selectedFontPalette().accent,
+    fontTextColor: selectedFontPalette().text,
+    fontMode,
     createdAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
