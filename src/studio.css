@@ -3,6 +3,126 @@
 /* Font asli untuk preview Style Font (Google Fonts, bebas lisensi).
    Bila offline, preview jatuh ke font stack sistem — UI tidak rusak. */
 @import url("https://fonts.googleapis.com/css2?family=Anton&family=Archivo:ital,wght@0,600;0,800;0,900;1,800&family=Bangers&family=Barlow+Condensed:ital,wght@0,600;1,700;1,800&family=Barlow:wght@500;600&family=Fredoka:wght@500;600&family=IBM+Plex+Sans:wght@500;600&family=IBM+Plex+Serif:wght@600;700&family=Inter:wght@500;600;800&family=Montserrat:wght@700;800;900&family=Nunito:wght@600;700&family=Patrick+Hand&family=Playfair+Display:wght@700;800&family=Poppins:ital,wght@0,600;1,700;1,800&family=Space+Grotesk:wght@600;700&display=swap");
+
+/* ===== Tema Studio Kita: terang/gelap + warna aksen pilihan Andro =====
+   Kerangka hero gradasi + kartu kaca meniru dashboard referensi biru,
+   kebersihan kartu label-kecil/angka-besar meniru referensi oranye,
+   grid kartu membulat + teal (salah satu preset) meniru referensi POS.
+   Semua panel memakai variabel --studio-* agar mode terang/gelap dan
+   aksen berlaku menyeluruh, bukan sebagian. */
+.wx-stage.studio-stage {
+  --studio-bg: #101318;
+  --studio-surface: #1a1e26;
+  --studio-surface-2: #222834;
+  --studio-text: #eef1f6;
+  --studio-muted: #9aa5b5;
+  --studio-border: rgba(255, 255, 255, 0.1);
+  --studio-border-strong: rgba(255, 255, 255, 0.28);
+  --studio-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --studio-warn: #ffc46b;
+  --studio-warn-border: rgba(255, 196, 107, 0.45);
+  --studio-warn-soft: rgba(255, 196, 107, 0.08);
+  --studio-danger: #ff8f8f;
+  --studio-scrollbar: rgba(255, 255, 255, 0.22);
+  --studio-media-bg: #000000;
+  background: var(--studio-bg);
+  color: var(--studio-text);
+  color-scheme: dark;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+.wx-stage.studio-stage.studio-theme-terang {
+  --studio-bg: #eef2f7;
+  --studio-surface: #ffffff;
+  --studio-surface-2: #f3f6fa;
+  --studio-text: #17202b;
+  --studio-muted: #5b6b7d;
+  --studio-border: #e2e8f0;
+  --studio-border-strong: #b9c6d6;
+  --studio-shadow: 0 8px 24px rgba(23, 42, 66, 0.08);
+  --studio-warn: #b45309;
+  --studio-warn-border: rgba(180, 83, 9, 0.45);
+  --studio-warn-soft: rgba(245, 158, 11, 0.1);
+  --studio-danger: #dc2626;
+  --studio-scrollbar: rgba(23, 42, 66, 0.28);
+  --studio-media-bg: #0b1220;
+  color-scheme: light;
+}
+.studio-hero-wrap { padding: 16px 16px 0; }
+.studio-hero {
+  border-radius: 20px;
+  padding: 20px;
+  color: #ffffff;
+  background:
+    radial-gradient(560px 220px at 88% -40px, rgba(255, 255, 255, 0.28), transparent 65%),
+    linear-gradient(120deg, var(--studio-accent), var(--studio-accent-2));
+  box-shadow: var(--studio-shadow);
+}
+.studio-hero-top {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 16px; flex-wrap: wrap;
+}
+.studio-hero-title { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+.studio-hero-sub { margin: 4px 0 0; font-size: 13px; opacity: 0.88; }
+.studio-theme-controls {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px;
+  backdrop-filter: blur(6px);
+}
+.studio-theme-row { display: flex; align-items: center; gap: 10px; }
+.studio-theme-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; min-width: 76px; }
+.studio-theme-mode { display: inline-flex; gap: 3px; background: rgba(0,0,0,0.22); border-radius: 999px; padding: 3px; }
+.studio-theme-mode-btn {
+  border: 0; background: transparent; color: #ffffff; font: inherit;
+  font-size: 12px; font-weight: 650; padding: 5px 14px; border-radius: 999px; cursor: pointer; opacity: 0.85;
+}
+.studio-theme-mode-btn.active { background: #ffffff; color: #17202b; opacity: 1; }
+.studio-theme-swatches { display: inline-flex; gap: 6px; align-items: center; }
+.studio-theme-swatch, .studio-theme-custom {
+  width: 26px; height: 26px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 2px solid rgba(255,255,255,0.55); display: inline-block; position: relative; flex: none;
+}
+.studio-theme-swatch.active, .studio-theme-custom.active {
+  border-color: #ffffff; box-shadow: 0 0 0 2px rgba(255,255,255,0.85);
+}
+.studio-theme-custom input[type="color"] {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+}
+.studio-hero-stats {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px; margin-top: 16px;
+}
+.studio-hero-stat {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 16px; padding: 13px 15px;
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  backdrop-filter: blur(6px);
+}
+.studio-hero-stat-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.studio-hero-stat-value { font-size: 19px; font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
+.studio-hero-stat-sub { font-size: 12px; opacity: 0.88; overflow-wrap: break-word; }
+@media (max-width: 640px) {
+  .studio-hero { padding: 16px; }
+  .studio-theme-label { min-width: 64px; }
+}
+/* Tombol kecil shell di dalam Studio ikut tema. */
+.studio-stage .mini-btn {
+  background: var(--studio-accent-soft); color: var(--studio-text);
+  border: 1px solid var(--studio-border); border-radius: 999px;
+  font: inherit; font-size: 12px; font-weight: 650; padding: 6px 13px; cursor: pointer;
+}
+.studio-stage .mini-btn:hover { border-color: var(--studio-accent); }
+.studio-stage .mini-link-btn {
+  background: none; border: 0; color: var(--studio-muted);
+  font: inherit; font-size: 12px; cursor: pointer; padding: 2px 0;
+}
+.studio-stage .mini-link-btn:hover { color: var(--studio-accent); }
+.studio-stage .btn.primary { background: var(--studio-accent); color: var(--studio-on-accent); border-color: transparent; }
+.studio-stage .btn.danger-outline { color: var(--studio-danger); border-color: var(--studio-danger); background: transparent; }
+.studio-stage :focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 1px; }
+
 /* .wx-stage adalah flex column setinggi viewport; tanpa override ini anak
    flex menyusut mengikuti tinggi layar dan konten bawah (katalog style)
    terpotong tanpa bisa di-scroll. Jadikan blok biasa yang scroll vertikal. */
@@ -17,7 +137,7 @@
   width: 10px;
 }
 .wx-stage.studio-stage::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--studio-scrollbar);
   border-radius: 999px;
 }
 .wx-stage.studio-stage::-webkit-scrollbar-track {
@@ -37,10 +157,10 @@
 }
 .studio-panel,
 .studio-gallery {
-  background: var(--wx-panel-bg, rgba(24, 24, 28, 0.72));
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.09));
-  border-radius: 16px;
-  padding: 16px;
+  background: var(--studio-surface); box-shadow: var(--studio-shadow);
+  border: 1px solid var(--studio-border);
+  border-radius: 18px;
+  padding: 18px;
 }
 .studio-title {
   font-size: 16px;
@@ -58,9 +178,9 @@
 .studio-prompt {
   width: 100%;
   box-sizing: border-box;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.06));
-  color: inherit;
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.12));
+  background: var(--studio-surface-2);
+  color: var(--studio-text);
+  border: 1px solid var(--studio-border);
   border-radius: 10px;
   padding: 9px 10px;
   font: inherit;
@@ -83,9 +203,9 @@
 .studio-seg {
   display: inline-flex;
   gap: 4px;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.1));
-  border-radius: 10px;
+  background: var(--studio-surface-2);
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
   padding: 3px;
 }
 .studio-seg-btn {
@@ -95,20 +215,20 @@
   font: inherit;
   font-size: 12.5px;
   padding: 5px 10px;
-  border-radius: 7px;
+  border-radius: 999px;
   cursor: pointer;
   opacity: 0.75;
 }
 .studio-seg-btn.active {
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
   font-weight: 650;
   opacity: 1;
 }
 .studio-reference-picker {
   display: block;
   margin-top: 14px;
-  border: 1px dashed var(--wx-border, rgba(255, 255, 255, 0.22));
+  border: 1px dashed var(--studio-border-strong);
   border-radius: 10px;
   padding: 12px;
   text-align: center;
@@ -140,7 +260,7 @@
 .studio-job-error {
   margin-top: 12px;
   font-size: 12.5px;
-  color: #ff8f8f;
+  color: var(--studio-danger);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -148,13 +268,14 @@
   width: 100%;
   margin-top: 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, var(--studio-accent), var(--studio-accent-2));
+  box-shadow: 0 8px 20px var(--studio-accent-soft);
   padding: 13px;
   font: inherit;
   font-size: 15px;
   font-weight: 700;
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
+  color: var(--studio-on-accent);
   cursor: pointer;
 }
 .studio-generate-btn:disabled {
@@ -171,7 +292,7 @@
   font-size: 13px;
   opacity: 0.75;
   line-height: 1.55;
-  border: 1px dashed var(--wx-border, rgba(255, 255, 255, 0.18));
+  border: 1px dashed var(--studio-border-strong);
   border-radius: 10px;
   padding: 12px;
 }
@@ -182,7 +303,7 @@
   gap: 12px;
 }
 .studio-job {
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.09));
+  border: 1px solid var(--studio-border);
   border-radius: 14px;
   padding: 13px 14px;
   margin-bottom: 12px;
@@ -202,15 +323,15 @@
 }
 .studio-job.status-berjalan .studio-job-status,
 .studio-job.status-mengirim .studio-job-status {
-  color: var(--wx-accent, #d8f651);
+  color: var(--studio-accent);
 }
 .studio-job.status-belum_video .studio-job-status,
 .studio-job.status-menunggu_persetujuan .studio-job-status,
 .studio-job.status-perlu_login .studio-job-status {
-  color: #ffc46b;
+  color: var(--studio-warn);
 }
 .studio-job.status-gagal .studio-job-status {
-  color: #ff8f8f;
+  color: var(--studio-danger);
 }
 .studio-job-meta {
   font-size: 11.5px;
@@ -235,7 +356,7 @@
   width: 100%;
   max-height: 420px;
   object-fit: contain;
-  background: #000;
+  background: var(--studio-media-bg);
   border-radius: 10px;
   display: block;
 }
@@ -244,14 +365,14 @@
 }
 .studio-approval {
   margin-top: 12px;
-  border: 1px solid rgba(255, 196, 107, 0.45);
+  border: 1px solid var(--studio-warn-border); background: var(--studio-warn-soft);
   border-radius: 10px;
   padding: 11px 12px;
 }
 .studio-approval-title {
   font-size: 13px;
   font-weight: 650;
-  color: #ffc46b;
+  color: var(--studio-warn);
 }
 .studio-approval-summary {
   font-size: 12.5px;
@@ -310,13 +431,13 @@
   margin-bottom: 10px;
 }
 .studio-free-btn {
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.14));
+  border: 1px solid var(--studio-border);
   border-radius: 999px;
   padding: 6px 14px;
 }
 .studio-free-btn.active {
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
   font-weight: 650;
   opacity: 1;
 }
@@ -333,25 +454,27 @@
   margin-top: 12px;
 }
 .studio-style-card {
+  border-radius: 16px;
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.04));
-  color: inherit;
+  background: var(--studio-surface-2);
+  color: var(--studio-text);
   font: inherit;
-  border: 2px solid var(--wx-border, rgba(255, 255, 255, 0.1));
+  border: 2px solid var(--studio-border);
   border-radius: 12px;
   padding: 6px;
   cursor: pointer;
 }
 .studio-style-card:hover {
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: var(--studio-accent);
 }
 .studio-style-card.active {
-  border-color: var(--wx-accent, #d8f651);
-  box-shadow: 0 0 0 1px var(--wx-accent, #d8f651);
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
 }
 .studio-style-card img {
   width: 100%;
@@ -379,8 +502,8 @@
   position: absolute;
   top: 12px;
   right: 12px;
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
@@ -395,7 +518,7 @@
 .studio-preview-btn {
   width: 100%;
   margin-top: 16px;
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.22));
+  border: 1px solid var(--studio-border-strong);
   border-radius: 12px;
   padding: 11px;
   font: inherit;
@@ -406,13 +529,13 @@
   cursor: pointer;
 }
 .studio-preview-btn:hover {
-  border-color: var(--wx-accent, #d8f651);
+  border-color: var(--studio-accent);
 }
 .studio-preview-btn + .studio-generate-btn {
   margin-top: 10px;
 }
 .studio-preview {
-  border: 1px solid rgba(255, 196, 107, 0.4);
+  border: 1px solid var(--studio-warn-border); background: var(--studio-warn-soft);
   border-radius: 14px;
   padding: 13px 14px;
   margin-bottom: 14px;
@@ -429,15 +552,15 @@
   margin-top: 12px;
 }
 .studio-scene-card {
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--studio-border);
   border-radius: 12px;
   overflow: hidden;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.04));
+  background: var(--studio-surface-2);
 }
 .studio-scene-visual {
   position: relative;
   aspect-ratio: 16 / 10;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--studio-surface-2);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -458,7 +581,7 @@
   top: 8px;
   left: 8px;
   background: rgba(0, 0, 0, 0.65);
-  color: #ffc46b;
+  color: var(--studio-warn);
   font-size: 10.5px;
   font-weight: 700;
   border-radius: 999px;
@@ -509,26 +632,28 @@
   margin-top: 12px;
 }
 .studio-font-card {
+  border-radius: 16px;
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.04));
-  color: inherit;
+  background: var(--studio-surface-2);
+  color: var(--studio-text);
   font: inherit;
-  border: 2px solid var(--wx-border, rgba(255, 255, 255, 0.1));
+  border: 2px solid var(--studio-border);
   border-radius: 12px;
   padding: 6px;
   cursor: pointer;
   min-width: 0;
 }
 .studio-font-card:hover {
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: var(--studio-accent);
 }
 .studio-font-card.active {
-  border-color: var(--wx-accent, #d8f651);
-  box-shadow: 0 0 0 1px var(--wx-accent, #d8f651);
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
 }
 .studio-font-preview {
   display: flex;
@@ -695,7 +820,7 @@
 .studio-font-role-badge {
   font-size: 9.5px;
   font-weight: 650;
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.18));
+  border: 1px solid var(--studio-border);
   border-radius: 999px;
   padding: 1px 6px;
   opacity: 0.8;
@@ -703,7 +828,7 @@
 .studio-font-rec-badge {
   font-size: 10px;
   font-weight: 700;
-  color: var(--wx-accent, #d8f651);
+  color: var(--studio-accent);
   margin-top: 3px;
   line-height: 1.3;
 }
@@ -716,18 +841,18 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.05));
-  color: inherit;
+  background: var(--studio-surface-2);
+  color: var(--studio-text);
   font: inherit;
   font-size: 11.5px;
-  border: 1.5px solid var(--wx-border, rgba(255, 255, 255, 0.12));
+  border: 1.5px solid var(--studio-border);
   border-radius: 999px;
   padding: 4px 10px 4px 5px;
   cursor: pointer;
 }
 .studio-palette-swatch.active {
-  border-color: var(--wx-accent, #d8f651);
-  box-shadow: 0 0 0 1px var(--wx-accent, #d8f651);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
   font-weight: 650;
 }
 .studio-palette-dot {
@@ -785,22 +910,24 @@
   margin-top: 12px;
 }
 .studio-story-card {
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  background: var(--wx-input-bg, rgba(255, 255, 255, 0.04));
-  border: 2px solid var(--wx-border, rgba(255, 255, 255, 0.1));
+  background: var(--studio-surface-2);
+  border: 2px solid var(--studio-border);
   border-radius: 12px;
   padding: 12px;
   cursor: pointer;
   min-width: 0;
 }
 .studio-story-card:hover {
-  border-color: rgba(255, 255, 255, 0.3);
+  border-color: var(--studio-accent);
 }
 .studio-story-card.active {
-  border-color: var(--wx-accent, #d8f651);
-  box-shadow: 0 0 0 1px var(--wx-accent, #d8f651);
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
 }
 .studio-story-head {
   display: flex;
@@ -813,8 +940,8 @@
   font-weight: 750;
 }
 .studio-story-check {
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
@@ -835,7 +962,7 @@
 }
 .studio-story-play {
   margin-top: auto;
-  border: 1px solid var(--wx-border, rgba(255, 255, 255, 0.22));
+  border: 1px solid var(--studio-border-strong);
   border-radius: 9px;
   padding: 8px 10px;
   font: inherit;
@@ -846,10 +973,10 @@
   cursor: pointer;
 }
 .studio-story-play:hover {
-  border-color: var(--wx-accent, #d8f651);
+  border-color: var(--studio-accent);
 }
 .studio-story-play.playing {
-  background: var(--wx-accent, #d8f651);
-  color: #14160a;
-  border-color: var(--wx-accent, #d8f651);
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
+  border-color: var(--studio-accent);
 }

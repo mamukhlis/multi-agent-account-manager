@@ -140,6 +140,22 @@ let dispatching = false;
  * warna mengikuti style animasi terpilih. Mode "manual": pilihan Andro tidak
  * ditimpa saat style animasi diganti.
  */
+interface ThemeAccent {
+  id: string;
+  nameKey: string;
+  accent: string;
+  accent2: string;
+}
+
+const THEME_ACCENTS: ThemeAccent[] = [
+  { id: "biru", nameKey: "Blue", accent: "#1d7fe0", accent2: "#0b4f9e" },
+  { id: "oranye", nameKey: "Orange", accent: "#f97316", accent2: "#c2410c" },
+  { id: "teal", nameKey: "Teal", accent: "#0d9488", accent2: "#0f766e" },
+  { id: "ungu", nameKey: "Purple", accent: "#7c3aed", accent2: "#5b21b6" },
+  { id: "hijau", nameKey: "Green", accent: "#16a34a", accent2: "#166534" },
+  { id: "merah-muda", nameKey: "Pink", accent: "#e11d63", accent2: "#9d174d" },
+];
+
 interface StudioPrefs {
   styleName: string;
   fontMode: "rekomendasi" | "manual";
@@ -147,6 +163,10 @@ interface StudioPrefs {
   fontPaletteId: string;
   customAccent: string;
   storytellingId: string;
+  /** Tema tampilan Studio: mode terang/gelap + warna aksen. */
+  themeMode: "gelap" | "terang";
+  themeAccentId: string;
+  themeCustomAccent: string;
 }
 
 const PREFS_STORAGE_KEY = "studio_kita_prefs_v1";
@@ -159,6 +179,9 @@ function loadPrefs(): StudioPrefs {
     fontPaletteId: "biru-broadcast",
     customAccent: "",
     storytellingId: "educational",
+    themeMode: "gelap",
+    themeAccentId: "biru",
+    themeCustomAccent: "",
   };
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
@@ -175,6 +198,13 @@ function loadPrefs(): StudioPrefs {
           ? parsed.customAccent
           : "",
       storytellingId: storytellingById(String(parsed.storytellingId ?? "")).id,
+      themeMode: parsed.themeMode === "terang" ? "terang" : "gelap",
+      themeAccentId: themeAccentById(String(parsed.themeAccentId ?? "")).id,
+      themeCustomAccent:
+        typeof parsed.themeCustomAccent === "string" &&
+        /^#[0-9a-f]{6}$/i.test(parsed.themeCustomAccent)
+          ? parsed.themeCustomAccent
+          : "",
     };
   } catch {
     return fallback;
@@ -189,6 +219,9 @@ let selectedFontPaletteId = prefs.fontPaletteId;
 let customAccent = prefs.customAccent;
 let fontRoleFilter: FontRole | "" = "";
 let selectedStorytellingId = prefs.storytellingId;
+let themeMode: "gelap" | "terang" = prefs.themeMode;
+let themeAccentId = prefs.themeAccentId;
+let themeCustomAccent = prefs.themeCustomAccent;
 /** Style storytelling yang preview suaranya sedang berbunyi (null = diam). */
 let playingStoryId: string | null = null;
 let storyPreviewError = "";
@@ -202,6 +235,9 @@ function savePrefs(): void {
       fontPaletteId: selectedFontPaletteId,
       customAccent,
       storytellingId: selectedStorytellingId,
+      themeMode,
+      themeAccentId,
+      themeCustomAccent,
     };
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(data));
   } catch {
@@ -241,6 +277,145 @@ function onAnimationStyleChanged(): void {
 // Saat aplikasi dibuka di mode rekomendasi, samakan font+warna dengan
 // style animasi tersimpan (mis. setelah update aplikasi).
 if (fontMode === "rekomendasi") applyFontRecommendation();
+
+/**
+ * Tema tampilan Studio Kita: mode terang/gelap + warna aksen yang bisa
+ * dipilih Andro. Preset terinspirasi referensi dashboard yang ia kirim
+ * (biru gradasi, oranye bersih, teal) plus pilihan lain; nama merek
+ * referensi tidak dipakai di UI. Warna diterapkan lewat CSS variables
+ * --studio-* pada .studio-stage sehingga semua panel ikut berubah.
+ */
+
+function themeAccentById(id: string): ThemeAccent {
+  return THEME_ACCENTS.find((a) => a.id === id) ?? THEME_ACCENTS[0];
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function shadeHex(hex: string, factor: number): string {
+  const [r, g, b] = hexToRgb(hex);
+  const f = (v: number) =>
+    Math.max(0, Math.min(255, Math.round(factor < 1 ? v * factor : v + (255 - v) * (factor - 1))))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${f(r)}${f(g)}${f(b)}`;
+}
+
+/** Warna aksen efektif + turunannya (gradasi, lembut, teks di atas aksen). */
+function themeColors(): { accent: string; accent2: string; soft: string; onAccent: string } {
+  const preset = themeAccentById(themeAccentId);
+  const accent = themeCustomAccent || preset.accent;
+  const accent2 = themeCustomAccent ? shadeHex(accent, 0.68) : preset.accent2;
+  const [r, g, b] = hexToRgb(accent);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return {
+    accent,
+    accent2,
+    soft: `rgba(${r}, ${g}, ${b}, ${themeMode === "terang" ? 0.12 : 0.2})`,
+    onAccent: luminance > 0.72 ? "#17202b" : "#ffffff",
+  };
+}
+
+function themeStyleAttr(): string {
+  const c = themeColors();
+  return `--studio-accent:${c.accent};--studio-accent-2:${c.accent2};--studio-accent-soft:${c.soft};--studio-on-accent:${c.onAccent}`;
+}
+
+/**
+ * Sentuhan aksen ke shell aplikasi (sidebar/topbar) tanpa membongkarnya:
+ * variabel aksen shell diarahkan ke warna tema Studio terpilih.
+ */
+function applyShellAccent(): void {
+  if (typeof document === "undefined") return;
+  const c = themeColors();
+  const shell = document.querySelector<HTMLElement>(".desktop-shell");
+  shell?.style.setProperty("--wx-accent", c.accent);
+  shell?.style.setProperty("--wx-accent-hover", c.accent2);
+  shell?.style.setProperty("--wx-rail-active", c.accent);
+}
+
+/** Kontrol tema di hero: mode terang/gelap + swatch aksen + warna custom. */
+function themeControlsHtml(): string {
+  const c = themeColors();
+  return `
+        <div class="studio-theme-controls" aria-label="${escapeHtml(t("Theme"))}">
+          <div class="studio-theme-row">
+            <span class="studio-theme-label">${escapeHtml(t("Theme"))}</span>
+            <div class="studio-theme-mode" role="group" aria-label="${escapeHtml(t("Theme"))}">
+              <button class="studio-theme-mode-btn ${themeMode === "terang" ? "active" : ""}" data-studio-theme-mode="terang" type="button" aria-pressed="${themeMode === "terang"}">${escapeHtml(t("Light"))}</button>
+              <button class="studio-theme-mode-btn ${themeMode === "gelap" ? "active" : ""}" data-studio-theme-mode="gelap" type="button" aria-pressed="${themeMode === "gelap"}">${escapeHtml(t("Dark"))}</button>
+            </div>
+          </div>
+          <div class="studio-theme-row">
+            <span class="studio-theme-label">${escapeHtml(t("Accent color"))}</span>
+            <div class="studio-theme-swatches">
+              ${THEME_ACCENTS.map(
+                (a) => `<button class="studio-theme-swatch ${a.id === themeAccentId && !themeCustomAccent ? "active" : ""}" data-studio-theme-accent="${a.id}" type="button" title="${escapeHtml(t(a.nameKey))}" aria-label="${escapeHtml(t(a.nameKey))}" aria-pressed="${a.id === themeAccentId && !themeCustomAccent}" style="background:linear-gradient(135deg, ${a.accent}, ${a.accent2})"></button>`
+              ).join("")}
+              <label class="studio-theme-custom ${themeCustomAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}" style="background:${escapeHtml(c.accent)}">
+                <input id="studio-theme-custom-color" type="color" value="${escapeHtml(c.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" />
+              </label>
+            </div>
+          </div>
+        </div>`;
+}
+
+/**
+ * Header hero gradasi berisi ringkasan studio + kartu statistik kaca,
+ * meniru kerangka dashboard referensi Andro. Kontrol tema tinggal di sini
+ * agar mudah ditemukan; kontrol generate tetap di panel Buat Video.
+ */
+function heroHtml(selected: AccountRecord | undefined): string {
+  const style = selectedStyle();
+  const stats: { label: string; value: string; sub: string }[] = [
+    {
+      label: t("Muse account"),
+      value: selected ? accountDisplayName(selected) : t("None yet"),
+      sub: selected ? accountStatusText(selected) : t("Add an account in the sidebar"),
+    },
+    {
+      label: t("Animation style"),
+      value: style ? style.name : t("Free / let the AI decide"),
+      sub: style ? style.group : t("50 styles in the catalog"),
+    },
+    {
+      label: t("Font style"),
+      value: selectedFontPreset().name,
+      sub: `${selectedFontPreset().font} · ${customAccent ? t("Custom {0}", customAccent) : selectedFontPalette().name}`,
+    },
+    {
+      label: "Storytelling",
+      value: storytellingById(selectedStorytellingId).name,
+      sub: t("{0} generations in history", jobs.length),
+    },
+  ];
+  return `
+      <header class="studio-hero">
+        <div class="studio-hero-top">
+          <div class="studio-hero-heading">
+            <h1 class="studio-hero-title">${escapeHtml(t("Studio Kita"))}</h1>
+            <p class="studio-hero-sub">${escapeHtml(t("Faceless animation studio — pick an account, a style, and generate."))}</p>
+          </div>
+          ${themeControlsHtml()}
+        </div>
+        <div class="studio-hero-stats">
+          ${stats
+            .map(
+              (st) => `
+          <div class="studio-hero-stat">
+            <span class="studio-hero-stat-label">${escapeHtml(st.label)}</span>
+            <span class="studio-hero-stat-value">${escapeHtml(st.value)}</span>
+            <span class="studio-hero-stat-sub">${escapeHtml(st.sub)}</span>
+          </div>`
+            )
+            .join("")}
+        </div>
+      </header>`;
+}
+
 
 function loadJobs(): StudioJob[] {
   try {
@@ -824,6 +999,7 @@ function toggleStoryPreview(style: StorytellingStyle, host: StudioHost): void {
 
 export function renderStudioStage(state: ManagerSnapshot): string {
   ensureFontPreviewLoaded();
+  applyShellAccent();
   syncStudioJobs(state);
   const accounts = museAccounts(state);
   if (!accounts.some((a) => a.uuid === selectedUuid)) {
@@ -857,7 +1033,8 @@ export function renderStudioStage(state: ManagerSnapshot): string {
 
   const canGenerate = accounts.length > 0 && !dispatching;
   return `
-    <main class="wx-stage studio-stage">
+    <main class="wx-stage studio-stage studio-theme-${themeMode}" style="${themeStyleAttr()}">
+      <div class="studio-hero-wrap">${heroHtml(selected)}</div>
       <div class="studio-layout">
         <section class="studio-panel">
           <h2 class="studio-title">${escapeHtml(t("Create Video"))}</h2>
@@ -1115,6 +1292,21 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
   });
   root.addEventListener("click", (ev) => {
     const target = ev.target as HTMLElement;
+    const themeModeBtn = target.closest<HTMLButtonElement>("[data-studio-theme-mode]");
+    if (themeModeBtn) {
+      themeMode = themeModeBtn.dataset.studioThemeMode === "terang" ? "terang" : "gelap";
+      savePrefs();
+      host.rerender();
+      return;
+    }
+    const themeAccentBtn = target.closest<HTMLButtonElement>("[data-studio-theme-accent]");
+    if (themeAccentBtn) {
+      themeAccentId = themeAccentById(themeAccentBtn.dataset.studioThemeAccent ?? "").id;
+      themeCustomAccent = "";
+      savePrefs();
+      host.rerender();
+      return;
+    }
     const card = target.closest<HTMLButtonElement>("[data-studio-style]");
     if (card) {
       const name = card.dataset.studioStyle ?? "";
@@ -1177,6 +1369,24 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       savePrefs();
       host.rerender();
     }
+  });
+
+  const themeCustomColor = root.querySelector<HTMLInputElement>("#studio-theme-custom-color");
+  themeCustomColor?.addEventListener("input", (ev) => {
+    // Aksen langsung berubah tanpa render ulang (render ulang akan menutup
+    // pemilih warna sistem yang sedang terbuka).
+    themeCustomAccent = (ev.currentTarget as HTMLInputElement).value;
+    const c = themeColors();
+    root.style.setProperty("--studio-accent", c.accent);
+    root.style.setProperty("--studio-accent-2", c.accent2);
+    root.style.setProperty("--studio-accent-soft", c.soft);
+    root.style.setProperty("--studio-on-accent", c.onAccent);
+    applyShellAccent();
+  });
+  themeCustomColor?.addEventListener("change", (ev) => {
+    themeCustomAccent = (ev.currentTarget as HTMLInputElement).value;
+    savePrefs();
+    host.rerender();
   });
 
   const customColor = root.querySelector<HTMLInputElement>("#studio-font-custom-color");
