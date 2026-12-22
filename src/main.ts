@@ -18,6 +18,11 @@ function localizeAccountAlias(alias: string | null | undefined): string {
   return clean === "已登录账号" ? t("已登录账号") : (alias ?? "");
 }
 
+// Studio Kita: label ringkas sidebar = 3 karakter pertama nama akun.
+function shortSidebarLabel(name: string | null | undefined): string {
+  return Array.from((name ?? "").trim()).slice(0, 3).join("");
+}
+
 function trackFeature(feature: string): void {
   const clean = feature.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "_").slice(0, 64);
   if (!clean) return;
@@ -2643,9 +2648,10 @@ const DESKTOP_RAIL_MIN_W = 52;
 const DESKTOP_RAIL_MAX_W = 124;
 const DESKTOP_RAIL_COLLAPSE_THRESHOLD = 36;
 const DESKTOP_LIST_DEFAULT_W = 268;
-const DESKTOP_LIST_MIN_W = 180;
-const DESKTOP_LIST_MAX_W = 400;
-const DESKTOP_LIST_COLLAPSE_THRESHOLD = 130;
+// Studio Kita: sidebar akun bisa diseret sampai mode ringkas (avatar + 3 karakter).
+const DESKTOP_LIST_MIN_W = 76;
+const DESKTOP_LIST_MAX_W = 420;
+const DESKTOP_LIST_COMPACT_THRESHOLD = 150;
 
 const REPLY_SOUND_PRESETS = [
   { id: "crystal", label: "清脆琉璃", src: "/sounds/crystal.mp3" },
@@ -3052,6 +3058,7 @@ function applyDesktopSidebarDom(animate = false): void {
   if (listCol) {
     listCol.classList.toggle("is-collapsed", !desktopSidebarLayout.listVisible);
     listCol.classList.toggle("is-narrow", lw > 0 && lw < 215);
+    listCol.classList.toggle("is-compact", lw > 0 && lw < DESKTOP_LIST_COMPACT_THRESHOLD);
   }
   const listResizer = shell.querySelector<HTMLElement>("#wx-list-resizer");
   if (listResizer) {
@@ -5317,11 +5324,12 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       timeMs: lastTs,
       activityMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-select-group-id="${escapeHtml(g.id)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
+        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-select-group-id="${escapeHtml(g.id)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" title="${escapeHtml(g.name)}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
           <div class="wx-chat-avatar wx-group-avatar-wrap">
             ${renderGroupAvatarGrid(state, g)}
             ${unread > 0 ? renderUnreadBadgeHtml(unread) : needsAuth ? `<span class="wx-presence-dot offline" title="${tHtml("部分成员需重新认证")}">!</span>` : ""}
           </div>
+          <span class="wx-chat-short-name">${escapeHtml(shortSidebarLabel(g.name))}</span>
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(g.name)}</span>
@@ -5392,7 +5400,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       timeMs,
       activityMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
+        <div class="wx-chat-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${pinned ? "pinned" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" title="${escapeHtml([localizeAccountAlias(acc.alias), sidebarQuota?.title ?? ""].filter(Boolean).join(" · "))}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
           ${(() => {
             const av = resolveAccountAvatarUrl(acc);
             return `<div class="wx-chat-avatar ${av ? "has-photo" : ""} ${isAlertSub ? "warn" : ""}">
@@ -5401,6 +5409,7 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
             ${unread > 0 ? renderUnreadBadgeHtml(unread) : renderPresencePip(presence)}
           </div>`;
           })()}
+          <span class="wx-chat-short-name">${escapeHtml(shortSidebarLabel(localizeAccountAlias(acc.alias)))}</span>
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
@@ -5459,12 +5468,13 @@ function renderDesktopChatsTab(state: ManagerSnapshot, query: string): string {
       timeMs,
       activityMs,
       html: `
-        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-desktop-ext-id="${escapeHtml(ext.id)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
+        <div class="wx-chat-row ${active ? "active" : ""} ${pinned ? "pinned" : ""}" data-desktop-ext-id="${escapeHtml(ext.id)}" data-chat-entry-id="${escapeHtml(id)}" data-chat-pinned="${pinned ? "1" : "0"}" title="${escapeHtml(ext.name)}" ${canDragChatRow(pinned) ? `draggable="true"` : ""}>
           <div class="wx-chat-avatar wx-ext-avatar">
             <span>${escapeHtml(Array.from(ext.name.trim())[0] || "A")}</span>
             ${active ? `<span class="wx-online-pip"></span>` : ""}
             ${renderUnreadBadgeHtml(unread)}
           </div>
+          <span class="wx-chat-short-name">${escapeHtml(shortSidebarLabel(ext.name))}</span>
           <div class="wx-chat-body">
             <div class="wx-chat-top">
               <span class="wx-chat-name">${escapeHtml(ext.name)}</span>
@@ -5628,7 +5638,7 @@ function renderDesktopContactsTab(
                               usesNativeDirectStage(acc) ? t("⚡协议") : t("网页"),
                             ].filter(Boolean);
                             return `
-                              <div class="wx-contact-row account-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" ${canReorderAccs ? `draggable="true"` : ""}>
+                              <div class="wx-contact-row account-row ${active ? "active" : ""} ${switching ? "switching" : ""} ${presence.state === "limited" ? "is-limited" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}" title="${escapeHtml([localizeAccountAlias(acc.alias), sidebarQuota?.title ?? ""].filter(Boolean).join(" · "))}" ${canReorderAccs ? `draggable="true"` : ""}>
                                 ${(() => {
                                   const av = resolveAccountAvatarUrl(acc);
                                   return `<div class="wx-contact-avatar ${av ? "has-photo" : ""} ${isAlertSub ? "warn" : ""}">
@@ -5636,6 +5646,7 @@ function renderDesktopContactsTab(
                                   ${renderPresencePip(presence)}
                                 </div>`;
                                 })()}
+                                <span class="wx-chat-short-name">${escapeHtml(shortSidebarLabel(localizeAccountAlias(acc.alias)))}</span>
                                 <div class="wx-contact-meta">
                                   <div class="wx-contact-name-row">
                                     <span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
@@ -5744,10 +5755,11 @@ function renderDesktopContactsTab(
                         const active = viewMode === "groups" && state.activeGroupId === g.id;
                         const canReorderGroups = !q && canReorder && matchedGroups.length > 1;
                         return `
-                          <div class="wx-contact-row group-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}">
+                          <div class="wx-contact-row group-row ${active ? "active" : ""}" data-select-group-id="${escapeHtml(g.id)}" title="${escapeHtml(g.name)}">
                             <div class="wx-contact-avatar wx-group-avatar-wrap">
                               ${renderGroupAvatarGrid(state, g, "mini")}
                             </div>
+                            <span class="wx-chat-short-name">${escapeHtml(shortSidebarLabel(g.name))}</span>
                             <div class="wx-contact-meta">
                               <div class="wx-contact-name-row">
                                 <span class="wx-contact-name">${escapeHtml(g.name)}</span>
@@ -6015,7 +6027,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
       <div class="wx-list-scroll account-list">
         ${bodyHtml}
       </div>
-      <div id="wx-list-resizer" class="wx-col-resizer wx-list-resizer" title="${tHtml("拖拽缩放账号列表宽度（双击恢复默认，拖至最左收起）")}"></div>
+      <div id="wx-list-resizer" class="wx-col-resizer wx-list-resizer" title="${tHtml("Seret untuk mengubah lebar sidebar akun. Klik dua kali untuk kembali ke lebar awal.")}"></div>
     </section>
   `;
 }
@@ -19152,16 +19164,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   attachColResizer(
     document.querySelector<HTMLElement>("#wx-list-resizer"),
     (dx, _startRail, startList) => {
+      // Studio Kita: seret sampai minimum ringkas, tidak collapse total
+      // (collapse tetap lewat tombol toggle panel).
       const raw = startList + dx;
-      if (raw < DESKTOP_LIST_COLLAPSE_THRESHOLD) {
-        desktopSidebarLayout.listVisible = false;
-      } else {
-        desktopSidebarLayout.listVisible = true;
-        desktopSidebarLayout.listWidth = Math.max(
-          DESKTOP_LIST_MIN_W,
-          Math.min(DESKTOP_LIST_MAX_W, Math.round(raw))
-        );
-      }
+      desktopSidebarLayout.listVisible = true;
+      desktopSidebarLayout.listWidth = Math.max(
+        DESKTOP_LIST_MIN_W,
+        Math.min(DESKTOP_LIST_MAX_W, Math.round(raw))
+      );
     },
     () => {
       desktopSidebarLayout.listVisible = true;

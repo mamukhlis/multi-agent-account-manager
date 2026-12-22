@@ -10850,6 +10850,95 @@ body.wx-col-resizing * {
   display: inline-block;
 }
 
+/* Studio Kita: sidebar akun mode ringkas (lebar < 150px) —
+   hanya avatar/icon + 3 karakter pertama nama akun. */
+.wx-chat-short-name {
+  display: none;
+}
+
+.wx-middle-col.is-compact .wx-search-bar {
+  height: auto;
+  flex: 0 0 auto;
+  flex-direction: column;
+  padding: 8px 4px;
+  gap: 6px;
+}
+
+.wx-middle-col.is-compact .wx-search-box {
+  flex: 0 0 30px;
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.wx-middle-col.is-compact .wx-search-input,
+.wx-middle-col.is-compact .wx-search-clear {
+  display: none;
+}
+
+.wx-middle-col.is-compact .wx-chat-row,
+.wx-middle-col.is-compact .wx-contact-row,
+.wx-desktop .wx-middle-col.is-compact .wx-contact-row.account-row {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 2px;
+  text-align: center;
+}
+
+.wx-middle-col.is-compact .wx-chat-body,
+.wx-middle-col.is-compact .wx-contact-meta,
+.wx-middle-col.is-compact .wx-row-ops,
+.wx-middle-col.is-compact .wx-contacts-toolbar,
+.wx-middle-col.is-compact .wx-search-hits-section {
+  display: none !important;
+}
+
+.wx-middle-col.is-compact .wx-chat-short-name {
+  display: block;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--wx-text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.wx-middle-col.is-compact .wx-chat-row.active .wx-chat-short-name,
+.wx-middle-col.is-compact .wx-contact-row.active .wx-chat-short-name {
+  color: var(--wx-accent);
+}
+
+.wx-middle-col.is-compact .wx-group-head {
+  justify-content: center;
+  padding: 8px 2px 4px;
+}
+
+.wx-middle-col.is-compact .wx-group-title,
+.wx-middle-col.is-compact .wx-group-count,
+.wx-middle-col.is-compact .wx-chevron,
+.wx-middle-col.is-compact .section-reorder-stack {
+  display: none;
+}
+
+.wx-middle-col.is-compact .wx-empty-col {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.wx-middle-col.is-compact .wx-empty-text {
+  font-size: 11px;
+  text-align: center;
+}
+
+/* Studio Kita: area tangkap handle seret sidebar lebih lebar, garis halus saat hover. */
+.wx-desktop .wx-middle-col .wx-list-resizer {
+  width: 10px;
+  cursor: ew-resize;
+}
+
 .wx-unread-badge {
   position: absolute;
   top: -5px;
