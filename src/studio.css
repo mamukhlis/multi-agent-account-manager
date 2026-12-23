@@ -223,6 +223,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.studio-readiness-warning {
+  margin-top: 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--studio-danger);
+  border: 1px solid var(--studio-danger);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
 .studio-form-error,
 .studio-job-error {
   margin-top: 12px;

@@ -39,6 +39,13 @@ import {
 } from "./studio-storytelling";
 import { accentColors, effectiveTheme } from "./theme";
 import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
+import {
+  observeJobOutcome,
+  rankAccounts,
+  readinessFor,
+  seedReadinessFromJobs,
+  type SeedJob,
+} from "./video-readiness";
 import "./studio.css";
 
 /**
@@ -350,7 +357,16 @@ function heroHtml(selected: AccountRecord | undefined): string {
     {
       label: t("Muse account"),
       value: selected ? accountDisplayName(selected) : t("None yet"),
-      sub: selected ? accountStatusText(selected) : t("Add an account in the sidebar"),
+      sub: selected
+        ? [
+            selected.authState === "authenticated"
+              ? readinessFor(selected.uuid).shortLabel
+              : "",
+            accountStatusText(selected),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : t("Add an account in the sidebar"),
     },
     {
       label: t("Animation style"),
@@ -435,17 +451,160 @@ export function accountDisplayName(acc: AccountRecord): string {
   return alias || t("Muse account");
 }
 
+/**
+ * Kuota chat terpakai (0-100), bukan jatah generate video. `quotaText`
+ * adalah label mentah dari server Muse (mis. "61% used" Bahasa Inggris
+ * yang lolos tBackend), jadi persennya diurai dari sana; `quotaPercent`
+ * dari backend adalah persen SISA, bukan terpakai.
+ */
+export function chatQuotaUsedPercent(acc: AccountRecord): number | null {
+  const quota = (acc.quotaText ?? "").trim();
+  const match =
+    quota.match(/(\d+(?:[.,]\d+)?)\s*%\s*used/i) ??
+    quota.match(/已使用\s*(\d+(?:[.,]\d+)?)\s*%/) ??
+    quota.match(/terpakai\s*(\d+(?:[.,]\d+)?)\s*%/i);
+  if (match) {
+    const value = Number(match[1].replace(",", "."));
+    if (Number.isFinite(value)) return Math.max(0, Math.min(100, Math.round(value)));
+  }
+  if (typeof acc.quotaPercent === "number") {
+    return Math.max(0, Math.min(100, Math.round(100 - acc.quotaPercent)));
+  }
+  return null;
+}
+
+/**
+ * Keterangan akun untuk dropdown/hero. Akun yang sudah login tidak lagi
+ * ditandai "Sudah login" (akun yang muncul memang sudah login); yang
+ * belum login tetap diperingatkan. Persen selalu dilabeli kuota chat.
+ */
 export function accountStatusText(acc: AccountRecord): string {
   const parts: string[] = [];
-  if (acc.authState === "authenticated") parts.push(t("Logged in"));
-  else if (acc.authState === "logged_out") parts.push(t("Not logged in"));
-  else parts.push(t("Login status unknown"));
-  const quota = (acc.quotaText ?? "").trim();
-  if (quota) parts.push(tBackend(quota));
-  else if (typeof acc.quotaPercent === "number") {
-    parts.push(t("{0}% used", Math.round(acc.quotaPercent)));
+  if (acc.authState === "logged_out") parts.push(t("Not logged in"));
+  else if (acc.authState !== "authenticated") parts.push(t("Login status unknown"));
+  const used = chatQuotaUsedPercent(acc);
+  if (used !== null) {
+    parts.push(t("chat {0}%", used));
+  } else {
+    const quota = (acc.quotaText ?? "").trim();
+    if (quota) parts.push(t("chat: {0}", tBackend(quota)));
   }
   return parts.join(" · ");
+}
+
+/** Job tersimpan satu studio sebagai bahan seed kesiapan generate. */
+function storedSeedJobs(storageKey: string): SeedJob[] {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((j) => j && typeof j.id === "string" && typeof j.accountUuid === "string")
+      .map((j) => ({
+        id: String(j.id),
+        accountUuid: String(j.accountUuid),
+        status: String(j.status ?? ""),
+        createdAtMs: typeof j.createdAtMs === "number" ? j.createdAtMs : Date.now(),
+        continueCount: typeof j.continueCount === "number" ? j.continueCount : 0,
+        hasVideo: hasVideoMedia((j.media as GroupMediaAttachment[]) ?? []),
+        replyText: typeof j.replyText === "string" ? j.replyText : "",
+        error: typeof j.error === "string" ? j.error : null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/** Seed kesiapan sekali dari riwayat job kedua studio (idempoten). */
+export function ensureReadinessSeeded(): void {
+  seedReadinessFromJobs(
+    storedSeedJobs(JOBS_STORAGE_KEY),
+    storedSeedJobs("studio_affiliate_jobs_v1")
+  );
+}
+
+function rankableAccounts(accounts: AccountRecord[]) {
+  return accounts.map((acc) => ({
+    uuid: acc.uuid,
+    name: accountDisplayName(acc),
+    loggedIn: acc.authState === "authenticated",
+    chatUsedPercent: chatQuotaUsedPercent(acc),
+    acc,
+  }));
+}
+
+/**
+ * Dropdown model bersama kedua studio: opsi terurut rekomendasi kesiapan
+ * generate teratas, badge ★ untuk yang direkomendasikan, status kesiapan
+ * + video minggu ini + kuota chat per akun. Pilihan user tidak dipindah
+ * paksa; hanya urutan opsi dan badge yang berubah.
+ */
+export function modelFieldHtml(
+  accounts: AccountRecord[],
+  selectedUuidValue: string,
+  selectId: string
+): string {
+  if (accounts.length === 0) {
+    return `<div class="studio-empty-note">${escapeHtml(t("No Muse account yet. Add and log in to a Muse account in the sidebar first, then it will appear here as a Muse Video 2.0 model."))}</div>`;
+  }
+  ensureReadinessSeeded();
+  const ranked = rankAccounts(rankableAccounts(accounts));
+  const options = ranked
+    .map(({ account, readiness, recommended }) => {
+      const acc = account.acc;
+      const parts = [`MV 2.0 — ${accountDisplayName(acc)}`];
+      if (acc.authState !== "authenticated") {
+        parts.push(
+          acc.authState === "logged_out"
+            ? t("Not logged in")
+            : t("Login status unknown")
+        );
+      } else {
+        // Format ringkas: "★ Siap · 2 video · chat 61%".
+        parts.push(`${recommended ? "★ " : ""}${readiness.shortLabel}`);
+        if (readiness.videosThisWeek > 0) {
+          parts.push(t("{0} videos", readiness.videosThisWeek));
+        }
+      }
+      const used = chatQuotaUsedPercent(acc);
+      if (used !== null) parts.push(t("chat {0}%", used));
+      return `<option value="${escapeHtml(acc.uuid)}" ${acc.uuid === selectedUuidValue ? "selected" : ""}>${escapeHtml(parts.join(" · "))}</option>`;
+    })
+    .join("");
+  return `<select id="${selectId}" class="studio-select" aria-label="${escapeHtml(t("Model"))}">
+          ${options}
+        </select>
+        <p class="studio-note">${escapeHtml(t("Percent = chat quota. Video status from your generate history."))}</p>`;
+}
+
+/**
+ * Peringatan kecil dekat tombol Generate bila akun terpilih terakhir
+ * ditolak / kemungkinan jatah videonya habis. Tidak memblokir generate.
+ */
+export function readinessWarningHtml(
+  accounts: AccountRecord[],
+  selectedUuidValue: string
+): string {
+  const selected = accounts.find((a) => a.uuid === selectedUuidValue);
+  if (!selected || selected.authState !== "authenticated") return "";
+  ensureReadinessSeeded();
+  const readiness = readinessFor(selected.uuid);
+  if (readiness.level !== "ragu" && readiness.level !== "habis") return "";
+  const ranked = rankAccounts(rankableAccounts(accounts));
+  const recommended = ranked.find((r) => r.recommended);
+  const suggestion =
+    recommended && recommended.account.uuid !== selected.uuid
+      ? t("try {0} (★) instead", recommended.account.name)
+      : t("try another account first");
+  return `<div class="studio-readiness-warning">${escapeHtml(
+    t(
+      "{0}: {1} — {2}. You can still generate here.",
+      accountDisplayName(selected),
+      readiness.shortLabel.toLowerCase(),
+      suggestion
+    )
+  )}</div>`;
 }
 
 const VIDEO_EXTS = [".mp4", ".webm", ".mov", ".m4v", ".mkv", ".avi"];
@@ -568,6 +727,14 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
     }
   }
   if (changed) saveJobs();
+  // Catat hasil bermakna untuk kesiapan generate (idempoten per job).
+  ensureReadinessSeeded();
+  for (const job of jobs) {
+    observeJobOutcome(
+      { ...job, hasVideo: hasVideoMedia(job.media) },
+      "utama"
+    );
+  }
 }
 
 export function statusLabel(
@@ -994,18 +1161,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
   selectedAccountUuid(state);
   const selected = accounts.find((a) => a.uuid === selectedUuid);
 
-  const modelField =
-    accounts.length === 0
-      ? `<div class="studio-empty-note">${escapeHtml(t("No Muse account yet. Add and log in to a Muse account in the sidebar first, then it will appear here as a Muse Video 2.0 model."))}</div>`
-      : `<select id="studio-model-select" class="studio-select" aria-label="${escapeHtml(t("Model"))}">
-          ${accounts
-            .map(
-              (acc) =>
-                `<option value="${escapeHtml(acc.uuid)}" ${acc.uuid === selectedUuid ? "selected" : ""}>Muse Video 2.0 — ${escapeHtml(accountDisplayName(acc))} (${escapeHtml(accountStatusText(acc))})</option>`
-            )
-            .join("")}
-        </select>
-        ${selected ? `<div class="studio-model-status">${escapeHtml(accountStatusText(selected))}</div>` : ""}`;
+  const modelField = modelFieldHtml(accounts, selectedUuid, "studio-model-select");
 
   const referenceHtml = reference
     ? `<div class="studio-reference-preview">
@@ -1049,6 +1205,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           </div>
           ${referenceHtml}
           ${formError ? `<div class="studio-form-error">${escapeHtml(formError)}</div>` : ""}
+          ${readinessWarningHtml(accounts, selectedUuid)}
           <button id="studio-preview-btn" class="studio-preview-btn" type="button">
             ${escapeHtml(t("Preview Storyboard"))}
           </button>

@@ -32,6 +32,8 @@ import {
   hasVideoMedia,
   mediaHtml,
   mergeMedia,
+  modelFieldHtml,
+  readinessWarningHtml,
   museAccounts,
   selectedAccountUuid,
   selectedFontPalette,
@@ -47,6 +49,8 @@ import {
   type StudioJobStatus,
 } from "./studio";
 import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
+import { observeJobOutcome, readinessFor } from "./video-readiness";
+import { ensureReadinessSeeded } from "./studio";
 
 interface AffiliateJob {
   id: string;
@@ -283,6 +287,10 @@ export function syncAffiliateJobs(state: ManagerSnapshot): void {
     }
   }
   if (changed) saveJobs();
+  ensureReadinessSeeded();
+  for (const job of jobs) {
+    observeJobOutcome({ ...job, hasVideo: hasVideoMedia(job.media) }, "affiliate");
+  }
 }
 
 function jobHtml(job: AffiliateJob): string {
@@ -391,24 +399,22 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
   const selectedUuid = selectedAccountUuid(state);
   const selected = accounts.find((a) => a.uuid === selectedUuid);
 
-  const modelField =
-    accounts.length === 0
-      ? `<div class="studio-empty-note">${escapeHtml(t("No Muse account yet. Add and log in to a Muse account in the sidebar first, then it will appear here as a Muse Video 2.0 model."))}</div>`
-      : `<select id="affiliate-model-select" class="studio-select" aria-label="${escapeHtml(t("Model"))}">
-          ${accounts
-            .map(
-              (acc) =>
-                `<option value="${escapeHtml(acc.uuid)}" ${acc.uuid === selectedUuid ? "selected" : ""}>Muse Video 2.0 — ${escapeHtml(accountDisplayName(acc))} (${escapeHtml(accountStatusText(acc))})</option>`
-            )
-            .join("")}
-        </select>
-        ${selected ? `<div class="studio-model-status">${escapeHtml(accountStatusText(selected))}</div>` : ""}`;
+  const modelField = modelFieldHtml(accounts, selectedUuid, "affiliate-model-select");
 
   const stats: { label: string; value: string; sub: string }[] = [
     {
       label: t("Muse account"),
       value: selected ? accountDisplayName(selected) : t("None yet"),
-      sub: selected ? accountStatusText(selected) : t("Add an account in the sidebar"),
+      sub: selected
+        ? [
+            selected.authState === "authenticated"
+              ? readinessFor(selected.uuid).shortLabel
+              : "",
+            accountStatusText(selected),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : t("Add an account in the sidebar"),
     },
     {
       label: t("Clone Motion Video"),
@@ -511,6 +517,7 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
 
           <div class="studio-model-status">${escapeHtml(affiliateNoSubtitleEnabled() ? `${t("Font style")}: ${t("No subtitles")}` : t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, studioCustomAccent() ? t("Custom {0}", studioCustomAccent()) : selectedFontPalette().name, studioFontMode() === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
           ${formError ? `<div class="studio-form-error">${escapeHtml(formError)}</div>` : ""}
+          ${readinessWarningHtml(accounts, selectedUuid)}
           <button id="affiliate-generate-btn" class="studio-generate-btn" type="button" ${canGenerate ? "" : "disabled"}>
             ${escapeHtml(dispatching ? t("Sending…") : t("Generate"))}
           </button>
