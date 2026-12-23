@@ -39,10 +39,10 @@
   color: var(--studio-text);
   font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
 }
-.studio-hero-wrap { padding: 16px 16px 0; }
+.studio-hero-wrap { padding: 12px 16px 0; }
 .studio-hero {
   border-radius: 20px;
-  padding: 20px;
+  padding: 14px 20px;
   color: #ffffff;
   background:
     radial-gradient(560px 220px at 88% -40px, rgba(255, 255, 255, 0.28), transparent 65%),
@@ -50,28 +50,29 @@
   box-shadow: var(--studio-shadow);
 }
 /* Baris judul hero: hanya judul + subjudul di kiri (kontrol tema sudah
-   dihapus dari hero, cukup di Pengaturan). */
+   dihapus dari hero, cukup di Pengaturan). Hero dibuat ringkas: padding
+   dan jarak kartu statistik dirapatkan secukupnya, tetap lega dibaca. */
 .studio-hero-top {
   display: flex; align-items: flex-start;
 }
-.studio-hero-title { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
-.studio-hero-sub { margin: 4px 0 0; font-size: 13px; opacity: 0.88; }
+.studio-hero-title { font-size: 23px; font-weight: 800; line-height: 1.15; margin: 0; letter-spacing: -0.01em; }
+.studio-hero-sub { margin: 2px 0 0; font-size: 13px; line-height: 1.35; opacity: 0.88; }
 .studio-hero-stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px; margin-top: 16px;
+  gap: 10px; margin-top: 10px;
 }
 .studio-hero-stat {
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.26);
-  border-radius: 16px; padding: 13px 15px;
-  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  border-radius: 14px; padding: 9px 12px;
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
   backdrop-filter: blur(6px);
 }
-.studio-hero-stat-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
-.studio-hero-stat-value { font-size: 19px; font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
-.studio-hero-stat-sub { font-size: 12px; opacity: 0.88; overflow-wrap: break-word; }
+.studio-hero-stat-label { font-size: 11px; font-weight: 700; line-height: 1.3; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.studio-hero-stat-value { font-size: 17px; font-weight: 800; line-height: 1.2; overflow-wrap: break-word; }
+.studio-hero-stat-sub { font-size: 12px; line-height: 1.35; opacity: 0.88; overflow-wrap: break-word; }
 @media (max-width: 640px) {
-  .studio-hero { padding: 16px; }
+  .studio-hero { padding: 12px 16px; }
 }
 /* Tombol kecil shell di dalam Studio ikut tema. */
 .studio-stage .mini-btn {
