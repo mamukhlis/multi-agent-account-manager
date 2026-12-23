@@ -3,9 +3,10 @@
 // Aplikasi tidak bisa membaca jatah generate video resmi Muse (persen di
 // dropdown adalah kuota chat/token, bukan jatah video mingguan). Status
 // kesiapan di sini disimpulkan dari riwayat generate user sendiri di
-// aplikasi ini: video yang berhasil tiba, hasil yang berhenti di gambar
-// diam / ditolak, dan kegagalan lain. Labelnya sengaja tidak mengklaim
-// kepastian ("Kemungkinan jatah video habis", bukan "habis").
+// aplikasi ini: video yang berhasil tiba dan penolakan generate yang
+// dinyatakan eksplisit oleh akun. "Belum ada video" saja BUKAN penolakan —
+// main chat bisa masih memproses video di latar belakang. Labelnya sengaja
+// tidak mengklaim kepastian ("Kemungkinan jatah video habis", bukan "habis").
 import { t } from "./i18n";
 
 export type VideoOutcome = "video" | "ditolak" | "gagal";
@@ -37,7 +38,10 @@ interface ReadinessStore {
   recordedKeys: string[];
 }
 
-const STORAGE_KEY = "studio_kita_video_readiness_v1";
+// v2: catatan v1 bisa berisi "ditolak" palsu dari job yang sebenarnya
+// masih diproses (belum_video dulu otomatis dianggap ditolak). Kunci baru
+// membuat kesiapan dihitung ulang dari riwayat job dengan aturan yang benar.
+const STORAGE_KEY = "studio_kita_video_readiness_v2";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_EVENTS_PER_ACCOUNT = 200;
 const MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
@@ -252,44 +256,70 @@ export function rankAccounts<T extends RankableAccount>(
   return ranked;
 }
 
-/** Kata kunci penolakan ketersediaan/kuota/region (Inggris + Indonesia). */
-const REFUSAL_KEYWORDS = [
-  "not available in your region",
-  "not available in your country",
-  "unavailable in your region",
-  "region",
-  "wilayah",
-  "negara",
-  "quota",
-  "kuota",
-  "jatah",
-  "limit reached",
-  "weekly limit",
-  "generation limit",
-  "video limit",
-  "batas generate",
-  "batas mingguan",
-  "can't generate video",
-  "cannot generate video",
-  "can not generate video",
-  "unable to generate video",
-  "video generation is not available",
-  "video generation unavailable",
-  "not supported",
-  "tidak tersedia",
-  "tidak didukung",
-  "ditolak",
-  "sudah habis",
-  "telah habis",
-  "allowance",
-  "rate limit",
-  "too many requests",
+/**
+ * Pola penolakan generate video yang eksplisit (Inggris + Indonesia).
+ * Sengaja sempit: kata tunggal seperti "region"/"kuota"/"tidak tersedia"
+ * bisa muncul di isi konten atau balasan yang masih memproses, dan itu
+ * pernah membuat akun yang sedang generate dicap "Terakhir ditolak".
+ */
+const REFUSAL_PATTERNS: RegExp[] = [
+  /not available in your (region|country)/,
+  /unavailable in your (region|country)/,
+  /video generation (is )?(not available|unavailable)/,
+  /(can't|cannot|can not|unable to) generate (a |the )?video/,
+  /(weekly|generation|video) limit (reached|exceeded)/,
+  /\blimit reached\b/,
+  /quota[^.\n]{0,40}(reached|exceeded|used up|depleted)/,
+  /allowance[^.\n]{0,40}(used up|exceeded|reached)/,
+  /\brate limit(ed)?\b/,
+  /too many requests/,
+  /tidak (bisa|dapat|mampu) (membuat|menghasilkan|generate) video/,
+  /video tidak tersedia di (wilayah|negara)/,
+  /generate video tidak tersedia/,
+  /(kuota|jatah)[^.\n]{0,40}(habis|tercapai|terlampaui)/,
+  /(batas mingguan|batas generate)[^.\n]{0,40}(tercapai|terlampaui|habis)/,
+  /tidak didukung di (wilayah|negara)/,
 ];
 
 export function looksLikeVideoRefusal(text: string): boolean {
-  const lower = (text ?? "").toLowerCase();
+  const lower = (text ?? "").toLowerCase().replace(/[’‘]/g, "'");
   if (!lower.trim()) return false;
-  return REFUSAL_KEYWORDS.some((k) => lower.includes(k));
+  return REFUSAL_PATTERNS.some((pattern) => pattern.test(lower));
+}
+
+/** Masa tunggu sinkron sesudah perintah generate/lanjutan dikirim. */
+const SETTLING_AFTER_DISPATCH_MS = 10 * 60 * 1000;
+/** Masa tunggu tambahan sesudah pesan asisten terakhir dalam giliran. */
+const SETTLING_AFTER_LATEST_MESSAGE_MS = 3 * 60 * 1000;
+
+export interface SettlingInput {
+  /** Waktu perintah generate/lanjutan terakhir dikirim. */
+  dispatchAtMs: number;
+  /** Waktu pesan asisten terakhir yang terlihat dalam giliran ini. */
+  latestAssistantAtMs?: number | null;
+  replyText?: string;
+  error?: string | null;
+  nowMs?: number;
+}
+
+/**
+ * True bila job yang pesannya sudah "done" tapi videonya belum tiba masih
+ * harus ditampilkan sebagai berjalan. Satu pesan asisten bisa selesai
+ * (mis. "sedang saya proses") sementara generate video lanjut di latar
+ * belakang main chat dan file-nya tiba sebagai pesan susulan — memutuskan
+ * "belum video/ditolak" pada titik itu terlalu cepat. Penolakan eksplisit
+ * tidak perlu menunggu.
+ */
+export function isVideoStillSettling(input: SettlingInput): boolean {
+  if (looksLikeVideoRefusal(`${input.replyText ?? ""}\n${input.error ?? ""}`)) {
+    return false;
+  }
+  const nowMs = input.nowMs ?? Date.now();
+  const settleUntilMs = Math.max(
+    input.dispatchAtMs + SETTLING_AFTER_DISPATCH_MS,
+    (input.latestAssistantAtMs ?? 0) + SETTLING_AFTER_LATEST_MESSAGE_MS
+  );
+  return nowMs < settleUntilMs;
 }
 
 export interface SeedJob {
@@ -306,7 +336,14 @@ export interface SeedJob {
 /** Hasil bermakna dari satu job, atau null bila belum final. */
 export function outcomeForJob(job: SeedJob): VideoOutcome | null {
   if (job.status === "selesai" && job.hasVideo) return "video";
-  if (job.status === "belum_video") return "ditolak";
+  // Belum ada video bukan berarti ditolak: video bisa masih diproses di
+  // main chat atau akun berhenti di gambar diam. Hanya penolakan yang
+  // dinyatakan eksplisit yang menurunkan kesiapan akun.
+  if (job.status === "belum_video") {
+    return looksLikeVideoRefusal(`${job.replyText ?? ""}\n${job.error ?? ""}`)
+      ? "ditolak"
+      : null;
+  }
   if (job.status === "gagal") {
     return looksLikeVideoRefusal(`${job.replyText ?? ""}\n${job.error ?? ""}`)
       ? "ditolak"

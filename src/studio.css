@@ -338,6 +338,73 @@
 }
 .studio-media-ops {
   margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-media-name {
+  font-size: 11.5px;
+  opacity: 0.68;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.studio-download-link {
+  text-decoration: none;
+  flex: none;
+}
+.studio-media-file {
+  border: 1px solid var(--studio-border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.studio-media-file-name {
+  font-size: 12.5px;
+  font-weight: 650;
+  word-break: break-word;
+}
+.studio-job-progress {
+  margin-top: 10px;
+}
+.studio-job-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.studio-job-progress-head strong {
+  color: var(--studio-accent);
+  font-size: 14px;
+}
+.studio-job-progress-track {
+  height: 8px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--studio-surface-2);
+  border: 1px solid var(--studio-border);
+}
+.studio-job-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--studio-accent);
+  transition: width 0.35s ease;
+}
+.studio-job-progress-note {
+  margin-top: 4px;
+  font-size: 11px;
+  opacity: 0.58;
+}
+.studio-job-details {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.studio-job-details summary {
+  cursor: pointer;
+  opacity: 0.72;
+  font-weight: 650;
 }
 .studio-approval {
   margin-top: 12px;
@@ -893,6 +960,49 @@
 /* Panel Style Storytelling: grid kartu di bawah katalog animasi + font. */
 .studio-story-wrap {
   padding: 0 16px 16px;
+}
+.studio-arbo-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(238px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.studio-arbo-voice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
+  background: var(--studio-surface-2);
+  border: 2px solid var(--studio-border);
+  border-radius: 12px;
+  padding: 12px;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.studio-arbo-voice:hover {
+  border-color: var(--studio-accent);
+}
+.studio-arbo-voice.active {
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
+}
+.studio-arbo-voice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 14px;
+}
+.studio-arbo-voice-state {
+  opacity: 0.72;
+  font-size: 11.5px;
+  font-weight: 650;
 }
 .studio-story-grid {
   display: grid;

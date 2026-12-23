@@ -177,6 +177,8 @@
     "allow-pick-local-attachment-files",
     "allow-stop-group-relay",
     "allow-vps-list-machines",
-    "allow-vps-render"
+    "allow-vps-render",
+    "allow-arbo-tts-status",
+    "allow-arbo-tts-preview"
   ]
 }

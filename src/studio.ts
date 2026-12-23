@@ -37,9 +37,20 @@ import {
   storytellingById,
   type StorytellingStyle,
 } from "./studio-storytelling";
+import {
+  ARBO_VOICES,
+  arboVoiceById,
+  arboVoiceInstalled,
+  fetchArboTtsStatus,
+  previewArboTts,
+  type ArboTtsStatus,
+  type ArboVoiceId,
+} from "./arbo-tts";
 import { accentColors, effectiveTheme } from "./theme";
+import { collectJobMessages, estimateJobProgress } from "./job-progress";
 import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
 import {
+  isVideoStillSettling,
   observeJobOutcome,
   rankAccounts,
   readinessFor,
@@ -103,9 +114,15 @@ interface StudioJob {
   /** Style storytelling terpilih saat generate. */
   storytellingName?: string;
   storytellingDirection?: string;
+  /** Suara referensi ArboTTS terpilih saat generate. */
+  arboVoiceId?: ArboVoiceId;
+  arboVoiceName?: string;
   createdAtMs: number;
+  /** Waktu perintah generate/lanjutan terakhir dikirim (masa tunggu sinkron). */
+  lastDispatchAtMs?: number;
   status: StudioJobStatus;
   assistantMsgId: string | null;
+  stageLabel?: string | null;
   replyText: string;
   error: string | null;
   media: GroupMediaAttachment[];
@@ -165,6 +182,7 @@ interface StudioPrefs {
    */
   affiliateNoSubtitle: boolean;
   storytellingId: string;
+  arboVoiceId: ArboVoiceId;
   /** Tema tampilan Studio: mode terang/gelap + warna aksen. */
   themeMode: "gelap" | "terang";
   themeAccentId: string;
@@ -182,6 +200,7 @@ function loadPrefs(): StudioPrefs {
     customAccent: "",
     affiliateNoSubtitle: false,
     storytellingId: "educational",
+    arboVoiceId: "nina",
     themeMode: "gelap",
     themeAccentId: "biru",
     themeCustomAccent: "",
@@ -202,6 +221,7 @@ function loadPrefs(): StudioPrefs {
           : "",
       affiliateNoSubtitle: parsed.affiliateNoSubtitle === true,
       storytellingId: storytellingById(String(parsed.storytellingId ?? "")).id,
+      arboVoiceId: arboVoiceById(String(parsed.arboVoiceId ?? "")).id,
       themeMode: parsed.themeMode === "terang" ? "terang" : "gelap",
       themeAccentId: typeof parsed.themeAccentId === "string" ? parsed.themeAccentId : "biru",
       themeCustomAccent:
@@ -225,6 +245,12 @@ let customAccent = prefs.customAccent;
 let affiliateNoSubtitle = prefs.affiliateNoSubtitle;
 let fontRoleFilter: FontRole | "" = "";
 let selectedStorytellingId = prefs.storytellingId;
+let selectedArboVoiceId: ArboVoiceId = prefs.arboVoiceId;
+let arboStatus: ArboTtsStatus | null = null;
+let arboStatusLoading = false;
+let loadingStoryId: string | null = null;
+let storyPreviewAudio: HTMLAudioElement | null = null;
+let storyPreviewObjectUrl = "";
 // Cermin tema global untuk render panel (sumber kebenaran: theme.ts).
 function themeMode(): "gelap" | "terang" {
   return effectiveTheme() === "light" ? "terang" : "gelap";
@@ -243,6 +269,7 @@ function savePrefs(): void {
       customAccent,
       affiliateNoSubtitle,
       storytellingId: selectedStorytellingId,
+      arboVoiceId: selectedArboVoiceId,
       // Field tema lama dipertahankan di file prefs (kompatibilitas), tetapi
       // nilainya kini cermin tema global, bukan sumber kebenaran.
       themeMode: themeMode(),
@@ -381,7 +408,7 @@ function heroHtml(selected: AccountRecord | undefined): string {
     {
       label: "Storytelling",
       value: storytellingById(selectedStorytellingId).name,
-      sub: t("{0} generations in history", jobs.length),
+      sub: arboVoiceById(selectedArboVoiceId).name,
     },
   ];
   return `
@@ -575,7 +602,7 @@ export function modelFieldHtml(
   return `<select id="${selectId}" class="studio-select" aria-label="${escapeHtml(t("Model"))}">
           ${options}
         </select>
-        <p class="studio-note">${escapeHtml(t("Percent = chat quota. Video status from your generate history."))}</p>`;
+        <p class="studio-note">${escapeHtml(t("Percent = chat quota. Refused status only comes from an explicit refusal in your generate history."))}</p>`;
 }
 
 /**
@@ -678,13 +705,22 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
         return true;
       })
       .sort((a, b) => a.createdAtMs - b.createdAtMs);
-    const startIdx = all.findIndex((m) => m.id === job.assistantMsgId);
-    if (startIdx < 0) continue;
-    const turn = [];
-    for (const m of all.slice(startIdx)) {
-      if (turn.length > 0 && m.role === "user") break;
-      if (m.role === "assistant") turn.push(m);
-    }
+    const dispatchAtMs = job.lastDispatchAtMs ?? job.createdAtMs;
+    const nextDispatchAtMs = jobs
+      .filter(
+        (other) =>
+          other.id !== job.id &&
+          other.accountUuid === job.accountUuid &&
+          (other.lastDispatchAtMs ?? other.createdAtMs) > dispatchAtMs
+      )
+      .map((other) => other.lastDispatchAtMs ?? other.createdAtMs)
+      .sort((a, b) => a - b)[0];
+    const turn = collectJobMessages(
+      all,
+      job.assistantMsgId,
+      dispatchAtMs,
+      nextDispatchAtMs
+    );
     if (turn.length === 0) continue;
     const latest = turn[turn.length - 1];
     const approvalMsg = turn.find((m) => m.status === "waiting_approval");
@@ -692,6 +728,9 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
       job.baseMedia ?? [],
       turn.flatMap((m) => m.media ?? [])
     );
+    const nextReply =
+      [...turn].reverse().find((m) => (m.content ?? "").trim())?.content ?? "";
+    const nextApproval = approvalMsg?.pendingApproval ?? null;
     const nextStatus: StudioJobStatus = approvalMsg
       ? "menunggu_persetujuan"
       : // File video sudah tiba di pesan mana pun dalam giliran ini:
@@ -703,21 +742,29 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
           : latest.status === "error"
             ? "gagal"
             : latest.status === "done"
-              ? // Selesai hanya bila file video benar-benar tiba; gambar
-                // diam saja berarti tugas belum tuntas.
-                "belum_video"
+              ? // Pesan "done" tanpa video belum tentu final: generate
+                // bisa lanjut di latar belakang main chat dan file-nya
+                // tiba sebagai pesan susulan. Selama masa tunggu sinkron
+                // job tetap "berjalan", bukan "belum_video/ditolak".
+                isVideoStillSettling({
+                    dispatchAtMs: job.lastDispatchAtMs ?? job.createdAtMs,
+                    latestAssistantAtMs: latest.createdAtMs,
+                    replyText: nextReply,
+                    error: latest.error ?? null,
+                  })
+                ? "berjalan"
+                : "belum_video"
               : "berjalan";
-    const nextReply =
-      [...turn].reverse().find((m) => (m.content ?? "").trim())?.content ?? "";
-    const nextApproval = approvalMsg?.pendingApproval ?? null;
     if (
       job.status !== nextStatus ||
       job.replyText !== nextReply ||
       job.error !== (latest.error ?? null) ||
       JSON.stringify(job.media) !== JSON.stringify(nextMedia) ||
-      JSON.stringify(job.approval) !== JSON.stringify(nextApproval)
+      JSON.stringify(job.approval) !== JSON.stringify(nextApproval) ||
+      job.stageLabel !== (latest.stageLabel ?? null)
     ) {
       job.status = nextStatus;
+      job.stageLabel = latest.stageLabel ?? null;
       job.replyText = nextReply;
       job.error = latest.error ?? null;
       job.media = nextMedia;
@@ -762,26 +809,55 @@ export function statusLabel(
 }
 
 export function mediaHtml(media: GroupMediaAttachment[]): string {
-  const items = media.filter((m) => effectiveMediaKind(m) !== "other");
-  if (items.length === 0) return "";
-  return `<div class="studio-media-grid">${items
+  if (media.length === 0) return "";
+  return `<div class="studio-media-grid">${media
     .map((m) => {
       const name = escapeHtml(m.name?.trim() || t("Generated result"));
-      const saveBtn = m.localPath
-        ? `<button class="mini-btn" data-media-save-cache="${escapeHtml(m.localPath)}" data-media-save-name="${name}" type="button">${escapeHtml(t("Save"))}</button>`
-        : "";
-      if (effectiveMediaKind(m) === "video") {
+      const downloadBtn = m.localPath
+        ? `<button class="mini-btn" data-media-save-cache="${escapeHtml(m.localPath)}" data-media-save-name="${name}" type="button">${escapeHtml(t("Download"))}</button>`
+        : m.url
+          ? `<a class="mini-btn studio-download-link" href="${escapeHtml(m.url)}" download="${name}" target="_blank" rel="noreferrer">${escapeHtml(t("Download"))}</a>`
+          : "";
+      const kind = effectiveMediaKind(m);
+      if (kind === "video") {
         const src = m.localPath
           ? `data-cache-file="${escapeHtml(m.localPath)}"`
           : `src="${escapeHtml(m.url)}"`;
-        return `<div class="studio-media-item"><video class="studio-media-video" ${src} controls preload="none"></video><div class="studio-media-ops">${saveBtn}</div></div>`;
+        return `<div class="studio-media-item"><video class="studio-media-video" ${src} controls preload="metadata" playsinline></video><div class="studio-media-ops"><span class="studio-media-name">${name}</span>${downloadBtn}</div></div>`;
       }
-      const src = m.localPath
-        ? `data-cache-file="${escapeHtml(m.localPath)}"`
-        : `src="${escapeHtml(m.url)}"`;
-      return `<div class="studio-media-item"><img class="studio-media-img" ${src} alt="${name}" loading="lazy" decoding="async" /><div class="studio-media-ops">${saveBtn}</div></div>`;
+      if (kind === "image") {
+        const src = m.localPath
+          ? `data-cache-file="${escapeHtml(m.localPath)}"`
+          : `src="${escapeHtml(m.url)}"`;
+        return `<div class="studio-media-item"><img class="studio-media-img" ${src} alt="${name}" loading="lazy" decoding="async" /><div class="studio-media-ops"><span class="studio-media-name">${name}</span>${downloadBtn}</div></div>`;
+      }
+      return `<div class="studio-media-item studio-media-file"><div class="studio-media-file-name">${name}</div><div class="studio-media-ops">${downloadBtn}</div></div>`;
     })
     .join("")}</div>`;
+}
+
+export function jobProgressHtml(job: {
+  status: StudioJobStatus;
+  createdAtMs: number;
+  lastDispatchAtMs?: number;
+  media: GroupMediaAttachment[];
+  stageLabel?: string | null;
+}): string {
+  const progress = estimateJobProgress({
+    status: job.status,
+    dispatchAtMs: job.lastDispatchAtMs ?? job.createdAtMs,
+    hasImage: job.media.some((m) => effectiveMediaKind(m) === "image"),
+    hasVideo: hasVideoMedia(job.media),
+    stageLabel: job.stageLabel,
+  });
+  const stage = job.stageLabel?.trim()
+    ? ` · ${escapeHtml(tBackend(job.stageLabel.trim()))}`
+    : "";
+  return `<div class="studio-job-progress" aria-label="${escapeHtml(t("Estimated progress {0}%", progress.percent))}">
+      <div class="studio-job-progress-head"><span>${escapeHtml(t(progress.noteKey))}${stage}</span><strong>${progress.percent}%</strong></div>
+      <div class="studio-job-progress-track"><div class="studio-job-progress-fill" style="width:${progress.percent}%"></div></div>
+      <div class="studio-job-progress-note">${escapeHtml(t("Estimated progress, synced with the target Muse account."))}</div>
+    </div>`;
 }
 
 function jobHtml(job: StudioJob): string {
@@ -807,11 +883,11 @@ function jobHtml(job: StudioJob): string {
       : "";
   const reply =
     job.replyText.trim() && job.status !== "berjalan" && job.status !== "mengirim"
-      ? `<div class="studio-job-reply">${escapeHtml(job.replyText.trim())}</div>`
+      ? `<details class="studio-job-details"><summary>${escapeHtml(t("Account reply"))}</summary><div class="studio-job-reply">${escapeHtml(job.replyText.trim())}</div></details>`
       : "";
   const continueHtml =
     job.status === "belum_video"
-      ? `<div class="studio-continue-note">${escapeHtml(t("The account stopped at a still image. Continue this job so the same account animates it into a real video file."))}</div>`
+      ? `<div class="studio-continue-note">${escapeHtml(t("No video has arrived in the gallery yet. Check this account's main chat first — if it is still processing, wait; if it stopped at a still image, continue this job into a real video file."))}</div>`
       : "";
   const errorHtml =
     (job.status === "gagal" || job.status === "perlu_login" || job.status === "belum_video") && job.error
@@ -823,9 +899,10 @@ function jobHtml(job: StudioJob): string {
         <span class="studio-job-model">Muse Video 2.0 — ${escapeHtml(job.accountName)}</span>
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
-      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""}${job.storytellingName ? ` · Storytelling: ${escapeHtml(job.storytellingName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
-      <p class="studio-job-prompt">${escapeHtml(job.prompt)}</p>
+      <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel ?? durationLabel(job.durationSec))}${job.styleName ? ` · ${escapeHtml(t("Visual style"))}: ${escapeHtml(job.styleName)}` : ""}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""}${job.storytellingName ? ` · Storytelling: ${escapeHtml(job.storytellingName)}` : ""}${job.arboVoiceName ? ` · ${escapeHtml(job.arboVoiceName)}` : ""}${job.hasReference ? ` · ${escapeHtml(t("with reference image"))}` : ""} · ${escapeHtml(when)}</div>
       ${mediaHtml(job.media)}
+      ${jobProgressHtml(job)}
+      <details class="studio-job-details"><summary>${escapeHtml(t("View prompt"))}</summary><p class="studio-job-prompt">${escapeHtml(job.prompt)}</p></details>
       ${continueHtml}
       ${approvalHtml}
       ${reply}
@@ -1074,14 +1151,41 @@ export function fontPanelHtml(context: "utama" | "affiliate" = "utama"): string 
 }
 
 function storytellingPanelHtml(): string {
+  const selectedVoice = arboVoiceById(selectedArboVoiceId);
+  const voiceReady =
+    arboStatus?.runtimeInstalled && arboVoiceInstalled(arboStatus, selectedVoice.id);
+  const downloadNote = !arboStatus
+    ? t("Checking ArboTTS installation…")
+    : voiceReady
+      ? t("{0} is installed and ready offline.", selectedVoice.name)
+      : t(
+          "First preview downloads the Piper engine (about {0} MB) and {1} (about {2} MB) once, then it works offline.",
+          arboStatus.runtimeDownloadMb,
+          selectedVoice.name,
+          arboStatus.voiceDownloadMb
+        );
   return `
       <section class="studio-panel studio-story-panel">
         <h2 class="studio-title">${escapeHtml(t("Storytelling Style"))}</h2>
         <p class="studio-note studio-font-workflow">${escapeHtml(t("Pick how the story is told and how the narration voice should sound. Press play to hear a short preview of each voice character; the same sample sentence is used for every style so you can compare."))}</p>
+        <div class="studio-arbo-voices" role="group" aria-label="${escapeHtml(t("ArboTTS voice"))}">
+          ${ARBO_VOICES.map((voice) => {
+            const active = voice.id === selectedArboVoiceId;
+            const installed = arboVoiceInstalled(arboStatus, voice.id);
+            return `
+          <button class="studio-arbo-voice ${active ? "active" : ""}" data-studio-arbo-voice="${voice.id}" type="button" aria-pressed="${active}">
+            <span class="studio-arbo-voice-head"><strong>${escapeHtml(voice.name)}</strong>${active ? `<span class="studio-story-check">${escapeHtml(t("Selected"))}</span>` : ""}</span>
+            <span>${escapeHtml(t(voice.descriptionKey))}</span>
+            <span class="studio-arbo-voice-state">${escapeHtml(installed ? t("Installed") : t("Downloads on first preview"))}</span>
+          </button>`;
+          }).join("")}
+        </div>
+        <p class="studio-note">${escapeHtml(downloadNote)}</p>
         <div class="studio-story-grid">
           ${STORYTELLING_STYLES.map((style) => {
             const active = style.id === selectedStorytellingId;
             const playing = playingStoryId === style.id;
+            const loading = loadingStoryId === style.id;
             return `
           <article class="studio-story-card ${active ? "active" : ""}" data-studio-story-card="${style.id}" aria-pressed="${active}">
             <div class="studio-story-head">
@@ -1092,66 +1196,120 @@ function storytellingPanelHtml(): string {
             <p class="studio-story-voice"><strong>${escapeHtml(t("Voice character"))}:</strong> ${escapeHtml(t(style.voiceKey))}</p>
             <div class="studio-font-roles">
               <span class="studio-font-role-badge">${escapeHtml(t(style.tempoKey))}</span>
-              <span class="studio-font-role-badge">${escapeHtml(t(style.pitchKey))}</span>
+              <span class="studio-font-role-badge">${escapeHtml(selectedVoice.name)}</span>
             </div>
-            <button class="studio-story-play ${playing ? "playing" : ""}" data-studio-story-play="${style.id}" type="button" aria-pressed="${playing}">${escapeHtml(playing ? t("■ Stop preview") : t("▶ Play voice preview"))}</button>
+            <button class="studio-story-play ${playing ? "playing" : ""}" data-studio-story-play="${style.id}" type="button" aria-pressed="${playing}" ${loadingStoryId && !loading ? "disabled" : ""}>${escapeHtml(loading ? t("Preparing ArboTTS…") : playing ? t("■ Stop preview") : t("▶ Play voice preview"))}</button>
           </article>`;
           }).join("")}
         </div>
         ${storyPreviewError ? `<div class="studio-form-error">${escapeHtml(storyPreviewError)}</div>` : ""}
-        <p class="studio-note">${escapeHtml(t("The preview uses the built-in Windows voice only to show tempo and intonation — no extra plugin needed. The final video voice follows the selected Muse account, directed by the chosen storytelling style."))}</p>
+        <p class="studio-note">${escapeHtml(t("Preview uses the real ArboTTS voice on this computer. The final video voice still follows the selected Muse account, directed to match this voice character and storytelling style."))}</p>
       </section>`;
 }
 
-/** Hentikan preview suara storytelling yang sedang berbunyi. */
+/** Ambil status pemasangan ArboTTS sekali, lalu render ulang panel. */
+function ensureArboStatus(host: StudioHost): void {
+  if (arboStatus || arboStatusLoading) return;
+  arboStatusLoading = true;
+  void fetchArboTtsStatus()
+    .then((status) => {
+      arboStatus = status;
+    })
+    .catch(() => {
+      arboStatus = {
+        runtimeInstalled: false,
+        ninaInstalled: false,
+        omarInstalled: false,
+        runtimeDownloadMb: 22,
+        voiceDownloadMb: 61,
+      };
+    })
+    .finally(() => {
+      arboStatusLoading = false;
+      host.rerender();
+    });
+}
+
+/** Hentikan preview ArboTTS yang sedang berbunyi. */
 function stopStoryPreview(): void {
   playingStoryId = null;
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    // speechSynthesis tidak tersedia — abaikan.
+  if (storyPreviewAudio) {
+    storyPreviewAudio.pause();
+    storyPreviewAudio.removeAttribute("src");
+    storyPreviewAudio = null;
+  }
+  if (storyPreviewObjectUrl) {
+    URL.revokeObjectURL(storyPreviewObjectUrl);
+    storyPreviewObjectUrl = "";
   }
 }
 
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
 /**
- * Putar preview karakter suara satu style storytelling memakai
- * speechSynthesis bawaan WebView/Windows. Hanya satu preview berbunyi pada
- * satu waktu; klik lagi untuk berhenti. Tombol diperbarui langsung di DOM
- * (tanpa render ulang) agar pemilih lain tidak terganggu.
+ * Putar preview satu style storytelling memakai suara ArboTTS terpilih.
+ * Backend mengunduh mesin + suara saat pertama dipakai, lalu membuat WAV
+ * lokal; tempo mengikuti style. Hanya satu preview berbunyi pada satu waktu.
  */
-function toggleStoryPreview(style: StorytellingStyle, host: StudioHost): void {
+async function toggleStoryPreview(
+  style: StorytellingStyle,
+  host: StudioHost
+): Promise<void> {
   if (playingStoryId === style.id) {
     stopStoryPreview();
     host.rerender();
     return;
   }
-  const synth = window.speechSynthesis;
-  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
-    storyPreviewError = t("Voice preview is not available in this app window. The storytelling style will still be sent as direction to the selected Muse account.");
-    host.rerender();
-    return;
-  }
+  if (loadingStoryId) return;
+  stopStoryPreview();
   storyPreviewError = "";
-  synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(STORY_PREVIEW_SENTENCE);
-  utterance.lang = "id-ID";
-  utterance.rate = style.rate;
-  utterance.pitch = style.pitch;
-  const voices = synth.getVoices();
-  const indonesian =
-    voices.find((v) => v.lang?.toLowerCase().startsWith("id")) ?? null;
-  if (indonesian) utterance.voice = indonesian;
-  playingStoryId = style.id;
-  const done = () => {
-    if (playingStoryId === style.id) {
-      playingStoryId = null;
-      host.rerender();
-    }
-  };
-  utterance.onend = done;
-  utterance.onerror = done;
+  loadingStoryId = style.id;
   host.rerender();
-  synth.speak(utterance);
+  try {
+    const result = await previewArboTts(
+      selectedArboVoiceId,
+      STORY_PREVIEW_SENTENCE,
+      style.rate
+    );
+    arboStatus = {
+      runtimeInstalled: true,
+      ninaInstalled:
+        selectedArboVoiceId === "nina" || Boolean(arboStatus?.ninaInstalled),
+      omarInstalled:
+        selectedArboVoiceId === "omar" || Boolean(arboStatus?.omarInstalled),
+      runtimeDownloadMb: arboStatus?.runtimeDownloadMb ?? 22,
+      voiceDownloadMb: arboStatus?.voiceDownloadMb ?? 61,
+    };
+    const blob = base64ToBlob(result.audioBase64, "audio/wav");
+    storyPreviewObjectUrl = URL.createObjectURL(blob);
+    const audio = new Audio(storyPreviewObjectUrl);
+    storyPreviewAudio = audio;
+    playingStoryId = style.id;
+    const done = () => {
+      if (playingStoryId === style.id) {
+        stopStoryPreview();
+        host.rerender();
+      }
+    };
+    audio.onended = done;
+    audio.onerror = done;
+    loadingStoryId = null;
+    host.rerender();
+    await audio.play();
+  } catch (err) {
+    stopStoryPreview();
+    storyPreviewError = String(err);
+  } finally {
+    if (loadingStoryId === style.id) loadingStoryId = null;
+    host.rerender();
+  }
 }
 
 export function renderStudioStage(state: ManagerSnapshot): string {
@@ -1187,7 +1345,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           <textarea id="studio-prompt" class="studio-prompt" rows="5" placeholder="${escapeHtml(t("Describe the scene you want…"))}">${escapeHtml(promptDraft)}</textarea>
           <div class="studio-model-status">${escapeHtml(selectedStyle() ? t("Selected style: {0}", selectedStyle()!.name) : t("No catalog style selected."))}</div>
           <div class="studio-model-status">${escapeHtml(t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, customAccent ? t("Custom {0}", customAccent) : selectedFontPalette().name, fontMode === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
-          <div class="studio-model-status">Storytelling: ${escapeHtml(storytellingById(selectedStorytellingId).name)}</div>
+          <div class="studio-model-status">Storytelling: ${escapeHtml(storytellingById(selectedStorytellingId).name)} · ${escapeHtml(arboVoiceById(selectedArboVoiceId).name)}</div>
           <div class="studio-row">
             <div class="studio-field">
               <label class="studio-label" for="studio-ratio-select">${escapeHtml(t("Aspect ratio"))}</label>
@@ -1274,19 +1432,24 @@ export function typographyLines(
  * Job lama tanpa data storytelling memakai pilihan saat ini.
  */
 function storytellingLines(
-  job: Pick<StudioJob, "storytellingName" | "storytellingDirection">
+  job: Pick<
+    StudioJob,
+    "storytellingName" | "storytellingDirection" | "arboVoiceId" | "arboVoiceName"
+  >
 ): string[] {
   const style = storytellingById(selectedStorytellingId);
   const name = job.storytellingName ?? style.name;
   const direction = job.storytellingDirection ?? style.direction;
+  const voice = arboVoiceById(job.arboVoiceId ?? selectedArboVoiceId);
   return [
     `- Style storytelling WAJIB: ${name}. ${direction}.`,
+    `- Suara narasi WAJIB mengikuti ${voice.direction}.`,
     "- Narasi/suara WAJIB terdengar seperti manusia bercerita, BUKAN suara AI yang datar (hindari AI slop): intonasi naik-turun natural mengikuti makna kalimat, tempo bervariasi (melambat di momen penting, mengalir di bagian penjelasan), jeda napas alami antar kalimat dan sebelum kalimat kunci, penekanan pada kata kunci, pengucapan Bahasa Indonesia yang jelas dan natural, emosi sesuai style storytelling di atas.",
     "- Hindari: nada robotik/monoton, membaca terlalu cepat tanpa jeda, intonasi yang sama di semua kalimat, membaca tanda baca dengan suara, dan pengucapan kaku seperti mesin. Bila storyboard menyediakan narasi, ucapkan isinya dengan karakter suara ini tanpa mengubah fakta; sesuaikan panjang jeda dengan ritme adegan, jangan memadatkan narasi.",
   ];
 }
 
-function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote" | "fontStyleName" | "fontFamily" | "fontSupportFamily" | "fontCharacter" | "fontPaletteName" | "fontAccent" | "fontTextColor" | "storytellingName" | "storytellingDirection">): string {
+function buildCommand(job: Pick<StudioJob, "prompt" | "ratio" | "durationSec" | "hasReference" | "styleName" | "styleNote" | "fontStyleName" | "fontFamily" | "fontSupportFamily" | "fontCharacter" | "fontPaletteName" | "fontAccent" | "fontTextColor" | "storytellingName" | "storytellingDirection" | "arboVoiceId" | "arboVoiceName">): string {
   const lines = [
     "Buatkan VIDEO untuk saya memakai kemampuan generate video kamu, dengan ketentuan berikut:",
     `- Adegan/prompt: ${job.prompt}`,
@@ -1371,6 +1534,7 @@ async function fileToReference(file: File): Promise<ReferenceImage> {
 export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void {
   const root = document.querySelector<HTMLElement>(".studio-stage");
   if (!root) return;
+  if (root.querySelector(".studio-story-panel")) ensureArboStatus(host);
 
   root.querySelector<HTMLSelectElement>("#studio-model-select")?.addEventListener("change", (ev) => {
     selectedUuid = (ev.currentTarget as HTMLSelectElement).value;
@@ -1493,9 +1657,22 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       host.rerender();
       return;
     }
+    const arboVoiceBtn = target.closest<HTMLButtonElement>("[data-studio-arbo-voice]");
+    if (arboVoiceBtn) {
+      stopStoryPreview();
+      selectedArboVoiceId = arboVoiceById(
+        arboVoiceBtn.dataset.studioArboVoice ?? ""
+      ).id;
+      savePrefs();
+      host.rerender();
+      return;
+    }
     const storyPlay = target.closest<HTMLButtonElement>("[data-studio-story-play]");
     if (storyPlay) {
-      toggleStoryPreview(storytellingById(storyPlay.dataset.studioStoryPlay ?? ""), host);
+      void toggleStoryPreview(
+        storytellingById(storyPlay.dataset.studioStoryPlay ?? ""),
+        host
+      );
       return;
     }
     const storyCard = target.closest<HTMLElement>("[data-studio-story-card]");
@@ -1645,7 +1822,10 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     fontMode,
     storytellingName: storytellingById(selectedStorytellingId).name,
     storytellingDirection: storytellingById(selectedStorytellingId).direction,
+    arboVoiceId: selectedArboVoiceId,
+    arboVoiceName: arboVoiceById(selectedArboVoiceId).name,
     createdAtMs: Date.now(),
+    lastDispatchAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
     replyText: "",
@@ -1728,6 +1908,7 @@ async function continueJob(job: StudioJob, state: ManagerSnapshot, host: StudioH
   );
   job.baseMedia = job.media;
   job.continueCount = (job.continueCount ?? 0) + 1;
+  job.lastDispatchAtMs = Date.now();
   job.status = "mengirim";
   job.error = null;
   job.approval = null;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-arbo-tts-status"
+description = "Enables the arbo_tts_status command without any pre-configured scope."
+commands.allow = ["arbo_tts_status"]
+
+[[permission]]
+identifier = "deny-arbo-tts-status"
+description = "Denies the arbo_tts_status command without any pre-configured scope."
+commands.deny = ["arbo_tts_status"]

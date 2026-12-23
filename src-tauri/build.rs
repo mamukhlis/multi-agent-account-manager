@@ -170,6 +170,8 @@ const APP_COMMANDS: &[&str] = &[
   "stop_group_relay",
   "vps_list_machines",
   "vps_render",
+  "arbo_tts_status",
+  "arbo_tts_preview",
 ];
 
 fn inject_local_build_env() {

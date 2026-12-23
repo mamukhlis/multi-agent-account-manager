@@ -30,6 +30,7 @@ import {
   ensureFontPreviewLoaded,
   fontPanelHtml,
   hasVideoMedia,
+  jobProgressHtml,
   mediaHtml,
   mergeMedia,
   modelFieldHtml,
@@ -48,8 +49,13 @@ import {
   type StudioHost,
   type StudioJobStatus,
 } from "./studio";
+import { collectJobMessages } from "./job-progress";
 import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
-import { observeJobOutcome, readinessFor } from "./video-readiness";
+import {
+  isVideoStillSettling,
+  observeJobOutcome,
+  readinessFor,
+} from "./video-readiness";
 import { ensureReadinessSeeded } from "./studio";
 
 interface AffiliateJob {
@@ -83,8 +89,11 @@ interface AffiliateJob {
   fontAccent?: string;
   fontTextColor?: string;
   createdAtMs: number;
+  /** Waktu perintah generate/lanjutan terakhir dikirim (masa tunggu sinkron). */
+  lastDispatchAtMs?: number;
   status: StudioJobStatus;
   assistantMsgId: string | null;
+  stageLabel?: string | null;
   replyText: string;
   error: string | null;
   media: GroupMediaAttachment[];
@@ -242,13 +251,22 @@ export function syncAffiliateJobs(state: ManagerSnapshot): void {
         return true;
       })
       .sort((a, b) => a.createdAtMs - b.createdAtMs);
-    const startIdx = all.findIndex((m) => m.id === job.assistantMsgId);
-    if (startIdx < 0) continue;
-    const turn = [];
-    for (const m of all.slice(startIdx)) {
-      if (turn.length > 0 && m.role === "user") break;
-      if (m.role === "assistant") turn.push(m);
-    }
+    const dispatchAtMs = job.lastDispatchAtMs ?? job.createdAtMs;
+    const nextDispatchAtMs = jobs
+      .filter(
+        (other) =>
+          other.id !== job.id &&
+          other.accountUuid === job.accountUuid &&
+          (other.lastDispatchAtMs ?? other.createdAtMs) > dispatchAtMs
+      )
+      .map((other) => other.lastDispatchAtMs ?? other.createdAtMs)
+      .sort((a, b) => a - b)[0];
+    const turn = collectJobMessages(
+      all,
+      job.assistantMsgId,
+      dispatchAtMs,
+      nextDispatchAtMs
+    );
     if (turn.length === 0) continue;
     const latest = turn[turn.length - 1];
     const approvalMsg = turn.find((m) => m.status === "waiting_approval");
@@ -256,6 +274,9 @@ export function syncAffiliateJobs(state: ManagerSnapshot): void {
       job.baseMedia ?? [],
       turn.flatMap((m) => m.media ?? [])
     );
+    const nextReply =
+      [...turn].reverse().find((m) => (m.content ?? "").trim())?.content ?? "";
+    const nextApproval = approvalMsg?.pendingApproval ?? null;
     const nextStatus: StudioJobStatus = approvalMsg
       ? "menunggu_persetujuan"
       : hasVideoMedia(nextMedia)
@@ -265,19 +286,27 @@ export function syncAffiliateJobs(state: ManagerSnapshot): void {
           : latest.status === "error"
             ? "gagal"
             : latest.status === "done"
-              ? "belum_video"
+              ? // Sama dengan Studio Utama: pesan "done" tanpa video
+                // bisa berarti generate masih jalan di main chat.
+                isVideoStillSettling({
+                    dispatchAtMs: job.lastDispatchAtMs ?? job.createdAtMs,
+                    latestAssistantAtMs: latest.createdAtMs,
+                    replyText: nextReply,
+                    error: latest.error ?? null,
+                  })
+                ? "berjalan"
+                : "belum_video"
               : "berjalan";
-    const nextReply =
-      [...turn].reverse().find((m) => (m.content ?? "").trim())?.content ?? "";
-    const nextApproval = approvalMsg?.pendingApproval ?? null;
     if (
       job.status !== nextStatus ||
       job.replyText !== nextReply ||
       job.error !== (latest.error ?? null) ||
       JSON.stringify(job.media) !== JSON.stringify(nextMedia) ||
-      JSON.stringify(job.approval) !== JSON.stringify(nextApproval)
+      JSON.stringify(job.approval) !== JSON.stringify(nextApproval) ||
+      job.stageLabel !== (latest.stageLabel ?? null)
     ) {
       job.status = nextStatus;
+      job.stageLabel = latest.stageLabel ?? null;
       job.replyText = nextReply;
       job.error = latest.error ?? null;
       job.media = nextMedia;
@@ -316,11 +345,11 @@ function jobHtml(job: AffiliateJob): string {
       : "";
   const reply =
     job.replyText.trim() && job.status !== "berjalan" && job.status !== "mengirim"
-      ? `<div class="studio-job-reply">${escapeHtml(job.replyText.trim())}</div>`
+      ? `<details class="studio-job-details"><summary>${escapeHtml(t("Account reply"))}</summary><div class="studio-job-reply">${escapeHtml(job.replyText.trim())}</div></details>`
       : "";
   const continueHtml =
     job.status === "belum_video"
-      ? `<div class="studio-continue-note">${escapeHtml(t("The account stopped at a still image. Continue this job so the same account animates it into a real video file."))}</div>`
+      ? `<div class="studio-continue-note">${escapeHtml(t("No video has arrived in the gallery yet. Check this account's main chat first — if it is still processing, wait; if it stopped at a still image, continue this job into a real video file."))}</div>`
       : "";
   const errorHtml =
     (job.status === "gagal" || job.status === "perlu_login" || job.status === "belum_video") &&
@@ -334,8 +363,9 @@ function jobHtml(job: AffiliateJob): string {
         <span class="studio-job-status">${escapeHtml(statusLabel(job.status, job))}</span>
       </header>
       <div class="studio-job-meta">${escapeHtml(job.ratio)} · ${escapeHtml(job.durationLabel)} · ${escapeHtml(t("Sound effect"))}: ${escapeHtml(job.sfxLabel)}${job.fontStyleName ? ` · ${escapeHtml(t("Font style"))}: ${escapeHtml(job.fontStyleName)}${job.fontPaletteName ? ` (${escapeHtml(job.fontPaletteName)})` : ""}` : ""} · ${escapeHtml(when)}</div>
-      <p class="studio-job-prompt">${escapeHtml(job.summary)}</p>
       ${mediaHtml(job.media)}
+      ${jobProgressHtml(job)}
+      <details class="studio-job-details"><summary>${escapeHtml(t("View job details"))}</summary><p class="studio-job-prompt">${escapeHtml(job.summary)}</p></details>
       ${continueHtml}
       ${approvalHtml}
       ${reply}
@@ -1042,6 +1072,7 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
       ? undefined
       : selectedFontPalette().text,
     createdAtMs: Date.now(),
+    lastDispatchAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
     replyText: "",
@@ -1121,6 +1152,7 @@ async function continueJob(
   );
   job.baseMedia = job.media;
   job.continueCount = (job.continueCount ?? 0) + 1;
+  job.lastDispatchAtMs = Date.now();
   job.status = "mengirim";
   job.error = null;
   job.approval = null;

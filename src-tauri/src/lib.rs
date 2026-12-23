@@ -1,3 +1,4 @@
+mod arbo_tts;
 #[cfg(desktop)]
 mod browser_bridge;
 mod desktop_tools;
@@ -3975,6 +3976,8 @@ pub fn run() {
       pick_download_directory,
       vps_workbench::vps_list_machines,
       vps_workbench::vps_render,
+      arbo_tts::arbo_tts_status,
+      arbo_tts::arbo_tts_preview,
       switch_account,
       set_modal_active,
       set_ui_zoom,

@@ -6,12 +6,11 @@
 // suara ditampilkan Bahasa Indonesia lewat t() + locales/id.ts (kunci sumber
 // Bahasa Inggris di bawah).
 //
-// Preview suara memakai Web Speech API (speechSynthesis) bawaan
-// WebView/Windows — tanpa plugin/repo TTS tambahan. rate/pitch di bawah
-// memberi gambaran tempo dan nada tiap style dengan kalimat contoh yang
-// SAMA untuk semua style agar mudah dibandingkan. Suara akhir video tetap
-// mengikuti akun Muse terpilih, diarahkan oleh `direction` yang dikirim
-// dalam perintah generate (anti nada robotik / "AI slop").
+// Preview suara memakai ArboTTS (Nina/Omar) yang diunduh backend saat
+// pertama dipakai. rate di bawah mengatur tempo preview tiap style dengan
+// kalimat contoh yang SAMA untuk semua style agar mudah dibandingkan.
+// Suara akhir video tetap mengikuti akun Muse terpilih, diarahkan oleh
+// `direction` yang dikirim dalam perintah generate (anti "AI slop").
 
 export interface StorytellingStyle {
   id: string;
@@ -25,7 +24,7 @@ export interface StorytellingStyle {
   tempoKey: string;
   /** Label nada untuk chip kartu (kunci t()). */
   pitchKey: string;
-  /** Parameter preview speechSynthesis. */
+  /** Tempo preview ArboTTS (1 = normal). */
   rate: number;
   pitch: number;
   /**
