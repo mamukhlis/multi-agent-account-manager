@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-vps-list-machines"
+description = "Enables the vps_list_machines command without any pre-configured scope."
+commands.allow = ["vps_list_machines"]
+
+[[permission]]
+identifier = "deny-vps-list-machines"
+description = "Denies the vps_list_machines command without any pre-configured scope."
+commands.deny = ["vps_list_machines"]

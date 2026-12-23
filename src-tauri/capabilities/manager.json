@@ -175,6 +175,8 @@
     "allow-delete-mcp-server",
     "allow-test-mcp-server",
     "allow-pick-local-attachment-files",
-    "allow-stop-group-relay"
+    "allow-stop-group-relay",
+    "allow-vps-list-machines",
+    "allow-vps-render"
   ]
 }

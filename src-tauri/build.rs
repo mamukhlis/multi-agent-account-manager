@@ -168,6 +168,8 @@ const APP_COMMANDS: &[&str] = &[
   "test_mcp_server",
   "pick_local_attachment_files",
   "stop_group_relay",
+  "vps_list_machines",
+  "vps_render",
 ];
 
 fn inject_local_build_env() {
