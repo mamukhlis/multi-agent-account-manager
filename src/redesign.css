@@ -344,8 +344,12 @@ body {
 .wx-desktop .wx-middle-col,
 .wx-desktop .wx-split-social-list-col {
   background:
-    radial-gradient(420px 260px at 110% -60px, rgba(255, 255, 255, 0.22), transparent 65%),
-    linear-gradient(175deg, var(--sk-accent), var(--sk-accent-2));
+    radial-gradient(420px 260px at 110% -60px, rgba(255, 255, 255, 0.14), transparent 65%),
+    linear-gradient(
+      175deg,
+      color-mix(in srgb, var(--sk-accent) 64%, #000000),
+      color-mix(in srgb, var(--sk-accent-2) 82%, #000000)
+    );
   border-color: transparent;
   color: #ffffff;
   box-shadow: var(--sk-shadow);
@@ -409,7 +413,7 @@ body {
 }
 
 .wx-middle-col .wx-search-input::placeholder {
-  color: rgba(255, 255, 255, 0.68);
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .wx-middle-col .wx-plus-btn {
@@ -466,7 +470,7 @@ body {
 /* Label seksi kecil uppercase ala referensi. */
 .wx-middle-col .wx-contact-section-head,
 .wx-middle-col .wx-list-section-label {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.88);
   font-size: 10.5px;
   font-weight: 750;
   letter-spacing: 0.08em;
@@ -483,7 +487,7 @@ body {
   padding: 10px 12px;
   border-radius: var(--sk-radius-md);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
   box-shadow: none;
   transition: background 0.14s ease, border-color 0.14s ease;
@@ -492,16 +496,28 @@ body {
 .wx-desktop .wx-middle-col .wx-chat-row:hover,
 .wx-desktop .wx-middle-col .wx-contact-row:hover,
 .wx-desktop .wx-middle-col .wx-contact-row.account-row:hover {
-  background: rgba(255, 255, 255, 0.2);
-  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.34);
 }
 
+/*
+ * Kartu terpilih selalu berlatar putih (pill putih referensi), jadi warna
+ * teksnya WAJIB tetap gelap di mode terang maupun gelap. Token --sk-text /
+ * --sk-muted tidak boleh dipakai di sini: di mode gelap nilainya nyaris
+ * putih sehingga nama akun hilang di atas kartu putih (laporan 2026-12-23).
+ */
 .wx-desktop .wx-middle-col .wx-chat-row.active,
 .wx-desktop .wx-middle-col .wx-contact-row.active,
-.wx-desktop .wx-middle-col .wx-contact-row.account-row.active {
+.wx-desktop .wx-middle-col .wx-contact-row.account-row.active,
+.wx-desktop .wx-split-social-list-col .wx-chat-row.active,
+.wx-desktop .wx-split-social-list-col .wx-contact-row.active {
+  --sk-selected-text: #16202e;
+  --sk-selected-muted: #46586d;
+  --sk-selected-faint: #5b6b7f;
+  --sk-selected-surface: #e9eff6;
   background: #ffffff;
   border-color: transparent;
-  color: var(--sk-text);
+  color: var(--sk-selected-text);
   box-shadow: var(--sk-shadow);
 }
 
@@ -513,22 +529,91 @@ body {
 }
 
 .wx-middle-col .wx-chat-row.active .wx-chat-name,
-.wx-middle-col .wx-contact-row.active .wx-contact-name {
-  color: var(--sk-text);
+.wx-middle-col .wx-contact-row.active .wx-contact-name,
+.wx-middle-col .wx-chat-row.active .wx-chat-short-name,
+.wx-middle-col .wx-contact-row.active .wx-chat-short-name {
+  color: var(--sk-selected-text);
+  opacity: 1;
 }
 
+.wx-middle-col.is-compact .wx-chat-short-name {
+  color: #ffffff;
+}
+
+/* Teks sekunder kartu tidak terpilih: putih 90% di atas gradasi yang
+   sudah digelapkan, tetap terbaca di semua aksen termasuk oranye. */
 .wx-middle-col .wx-chat-sub,
 .wx-middle-col .wx-contact-sub,
 .wx-middle-col .wx-chat-time,
 .wx-middle-col .wx-chat-preview {
-  color: rgba(255, 255, 255, 0.76);
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .wx-middle-col .wx-chat-row.active .wx-chat-sub,
 .wx-middle-col .wx-contact-row.active .wx-contact-sub,
-.wx-middle-col .wx-chat-row.active .wx-chat-time,
 .wx-middle-col .wx-chat-row.active .wx-chat-preview {
-  color: var(--sk-muted);
+  color: var(--sk-selected-muted);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-chat-time {
+  color: var(--sk-selected-faint);
+}
+
+/* Peringatan tetap merah yang kontras di kedua keadaan kartu. */
+.wx-middle-col .wx-chat-preview.warn,
+.wx-middle-col .wx-contact-sub.warn,
+.wx-middle-col .wx-chat-preview.limited,
+.wx-middle-col .wx-contact-sub.limited {
+  color: #ffd7d7;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-chat-preview.warn,
+.wx-middle-col .wx-contact-row.active .wx-contact-sub.warn,
+.wx-middle-col .wx-chat-row.active .wx-chat-preview.limited,
+.wx-middle-col .wx-contact-row.active .wx-contact-sub.limited {
+  color: #b91c1c;
+}
+
+/* Badge Muse · Web dan sejenisnya mengikuti keadaan kartu. */
+.wx-middle-col .wx-brand-tag {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-brand-tag,
+.wx-middle-col .wx-contact-row.active .wx-brand-tag {
+  background: var(--sk-selected-surface);
+  color: var(--sk-selected-muted);
+}
+
+/* Tombol pin/hapus/edit/urut di dalam kartu. */
+.wx-middle-col .wx-pin-btn,
+.wx-middle-col .wx-row-op-btn,
+.wx-middle-col .reorder-btn {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.wx-middle-col .wx-chat-del-btn {
+  color: #ffd7d7;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-pin-btn,
+.wx-middle-col .wx-contact-row.active .wx-row-op-btn,
+.wx-middle-col .wx-contact-row.active .reorder-btn {
+  background: var(--sk-selected-surface);
+  color: var(--sk-selected-muted);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-pin-btn.pinned {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-chat-del-btn,
+.wx-middle-col .wx-contact-row.active .wx-row-op-btn.danger {
+  color: #b91c1c;
 }
 
 .wx-middle-col .wx-chat-avatar,
@@ -538,28 +623,77 @@ body {
   box-shadow: var(--sk-shadow-sm);
 }
 
-.wx-middle-col .wx-presence-dot,
-.wx-middle-col .status-dot {
-  border-color: var(--sk-accent-2);
+.wx-middle-col .wx-chat-row.active .wx-chat-avatar,
+.wx-middle-col .wx-contact-row.active .wx-contact-avatar {
+  border-color: var(--sk-selected-surface);
 }
 
-.wx-middle-col .count-badge,
-.wx-middle-col .wx-unread-badge {
+/* Titik online/unread: cincin mengikuti latar kartu tempatnya menempel. */
+.wx-middle-col .wx-presence-dot,
+.wx-middle-col .wx-online-pip,
+.wx-middle-col .wx-warn-pip,
+.wx-middle-col .status-dot {
+  border-color: color-mix(in srgb, var(--sk-accent-2) 82%, #000000);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-presence-dot,
+.wx-middle-col .wx-contact-row.active .wx-presence-dot,
+.wx-middle-col .wx-chat-row.active .wx-online-pip,
+.wx-middle-col .wx-contact-row.active .wx-online-pip,
+.wx-middle-col .wx-chat-row.active .wx-warn-pip,
+.wx-middle-col .wx-contact-row.active .wx-warn-pip {
+  border-color: #ffffff;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-micro-badge,
+.wx-middle-col .wx-contact-row.active .wx-micro-badge {
   background: #ffffff;
-  color: var(--sk-accent-2);
+  border-color: var(--sk-selected-surface);
+}
+
+.wx-middle-col .count-badge {
+  background: #ffffff;
+  color: color-mix(in srgb, var(--sk-accent-2) 82%, #000000);
+  font-weight: 800;
+}
+
+.wx-middle-col .wx-unread-badge {
+  background: #dc2626;
+  color: #ffffff;
   font-weight: 800;
 }
 
 .wx-middle-col .wx-chat-row.active .count-badge,
 .wx-middle-col .wx-contact-row.active .count-badge {
-  background: var(--sk-accent);
-  color: var(--sk-on-accent);
+  background: color-mix(in srgb, var(--sk-accent) 64%, #000000);
+  color: #ffffff;
 }
 
-/* Bilah kuota membulat ala referensi. */
+/*
+ * Baris kuota teratur dua tingkat: bilah penuh selebar kartu di baris
+ * sendiri, lalu label kiri dan reset kanan di baris bawahnya. Keduanya
+ * ellipsis satu baris dalam kolomnya masing-masing, tidak bertumpuk dan
+ * tidak saling memotong di tengah.
+ */
+.wx-middle-col .wx-quota-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "bar bar"
+    "text reset";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
+  min-width: 0;
+  margin-top: 4px;
+}
+
 .wx-middle-col .wx-quota-bar,
 .wx-middle-col .quota-bar-track {
-  background: rgba(255, 255, 255, 0.28);
+  grid-area: bar;
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.3);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -570,33 +704,112 @@ body {
   border-radius: 999px;
 }
 
+.wx-middle-col .wx-quota-bar.low > i {
+  background: #fbbf24;
+}
+
+.wx-middle-col .wx-quota-bar.limited > i {
+  background: #f87171;
+}
+
 .wx-middle-col .wx-chat-row.active .wx-quota-bar,
 .wx-middle-col .wx-contact-row.active .wx-quota-bar {
-  background: var(--sk-surface-3);
+  background: var(--sk-selected-surface);
 }
 
 .wx-middle-col .wx-chat-row.active .wx-quota-bar > i,
 .wx-middle-col .wx-contact-row.active .wx-quota-bar > i {
-  background: linear-gradient(90deg, var(--sk-accent), var(--sk-accent-2));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sk-accent) 78%, #000000),
+    color-mix(in srgb, var(--sk-accent-2) 88%, #000000)
+  );
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-bar.low > i,
+.wx-middle-col .wx-contact-row.active .wx-quota-bar.low > i {
+  background: #d97706;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-bar.limited > i,
+.wx-middle-col .wx-contact-row.active .wx-quota-bar.limited > i {
+  background: #dc2626;
+}
+
+.wx-middle-col .wx-quota-text {
+  grid-area: text;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wx-middle-col .wx-quota-reset {
+  grid-area: reset;
+  max-width: 110px;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
 }
 
 .wx-middle-col .wx-quota-text,
 .wx-middle-col .wx-quota-reset,
 .wx-middle-col .quota-val {
-  color: rgba(255, 255, 255, 0.82);
+  color: rgba(255, 255, 255, 0.92);
   font-weight: 650;
 }
 
+.wx-middle-col .wx-quota-strip.low .wx-quota-text {
+  color: #fde68a;
+}
+
+.wx-middle-col .wx-quota-strip.limited .wx-quota-text,
+.wx-middle-col .wx-quota-strip.limited .wx-quota-reset {
+  color: #fecaca;
+}
+
 .wx-middle-col .wx-chat-row.active .wx-quota-text,
-.wx-middle-col .wx-contact-row.active .wx-quota-text,
-.wx-middle-col .wx-chat-row.active .wx-quota-reset {
-  color: var(--sk-muted);
+.wx-middle-col .wx-contact-row.active .wx-quota-text {
+  color: var(--sk-selected-muted);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-reset,
+.wx-middle-col .wx-contact-row.active .wx-quota-reset {
+  color: var(--sk-selected-faint);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-strip.low .wx-quota-text,
+.wx-middle-col .wx-contact-row.active .wx-quota-strip.low .wx-quota-text {
+  color: #b45309;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-strip.limited .wx-quota-text,
+.wx-middle-col .wx-contact-row.active .wx-quota-strip.limited .wx-quota-text,
+.wx-middle-col .wx-chat-row.active .wx-quota-strip.limited .wx-quota-reset,
+.wx-middle-col .wx-contact-row.active .wx-quota-strip.limited .wx-quota-reset {
+  color: #b91c1c;
+}
+
+/* Sidebar sempit: label pendek saja, bilah tetap penuh dan teratur. */
+.wx-middle-col.is-narrow .wx-quota-bar {
+  width: 100%;
+}
+
+.wx-middle-col.is-narrow .wx-quota-text-wide,
+.wx-middle-col.is-narrow .wx-quota-reset {
+  display: none;
+}
+
+.wx-middle-col.is-narrow .wx-quota-text-narrow {
+  display: block;
 }
 
 .wx-middle-col .wx-contact-empty,
 .wx-middle-col .wx-list-empty {
-  color: rgba(255, 255, 255, 0.82);
-  border: 1px dashed rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.92);
+  border: 1px dashed rgba(255, 255, 255, 0.45);
   border-radius: var(--sk-radius-md);
   margin: 10px;
   padding: 14px;
