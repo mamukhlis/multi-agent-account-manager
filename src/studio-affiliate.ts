@@ -25,6 +25,7 @@ import {
   DURATIONS,
   RATIOS,
   accountDisplayName,
+  affiliateNoSubtitleEnabled,
   accountStatusText,
   ensureFontPreviewLoaded,
   fontPanelHtml,
@@ -68,6 +69,8 @@ interface AffiliateJob {
   sfxId: string;
   sfxLabel: string;
   sfxCustom: string;
+  /** true = job dibuat dengan opsi "Tanpa subtitle" (tanpa teks layar). */
+  noSubtitle?: boolean;
   fontStyleName?: string;
   fontFamily?: string;
   fontSupportFamily?: string;
@@ -426,8 +429,12 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
     },
     {
       label: t("Font style"),
-      value: selectedFontPreset().name,
-      sub: `${selectedFontPreset().font} · ${studioCustomAccent() ? t("Custom {0}", studioCustomAccent()) : selectedFontPalette().name}`,
+      value: affiliateNoSubtitleEnabled()
+        ? t("No subtitles")
+        : selectedFontPreset().name,
+      sub: affiliateNoSubtitleEnabled()
+        ? t("No on-screen text in the video")
+        : `${selectedFontPreset().font} · ${studioCustomAccent() ? t("Custom {0}", studioCustomAccent()) : selectedFontPalette().name}`,
     },
   ];
 
@@ -502,7 +509,7 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
           <label class="studio-label" for="affiliate-extra-note">${escapeHtml(t("Extra prompt note (optional)"))}</label>
           <textarea id="affiliate-extra-note" class="studio-prompt affiliate-note-input" rows="3" placeholder="${escapeHtml(t("e.g. bright bedroom, mirror selfie style, cheerful expression…"))}">${escapeHtml(extraNoteDraft)}</textarea>
 
-          <div class="studio-model-status">${escapeHtml(t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, studioCustomAccent() ? t("Custom {0}", studioCustomAccent()) : selectedFontPalette().name, studioFontMode() === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
+          <div class="studio-model-status">${escapeHtml(affiliateNoSubtitleEnabled() ? `${t("Font style")}: ${t("No subtitles")}` : t("Font style: {0} ({1}) · Color: {2} · {3}", selectedFontPreset().name, selectedFontPreset().font, studioCustomAccent() ? t("Custom {0}", studioCustomAccent()) : selectedFontPalette().name, studioFontMode() === "rekomendasi" ? t("Muse recommendation") : t("Pick my own")))}</div>
           ${formError ? `<div class="studio-form-error">${escapeHtml(formError)}</div>` : ""}
           <button id="affiliate-generate-btn" class="studio-generate-btn" type="button" ${canGenerate ? "" : "disabled"}>
             ${escapeHtml(dispatching ? t("Sending…") : t("Generate"))}
@@ -526,11 +533,30 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
 }
 
 /**
+ * Baris teks layar untuk perintah affiliate. Mode "Tanpa subtitle":
+ * larangan tegas teks overlay apa pun (tanpa instruksi font/palet);
+ * tulisan yang memang tercetak di produk/kemasan boleh tetap karena itu
+ * bagian dari produk (product lock), bukan teks overlay baru.
+ */
+function affiliateTextLines(job: AffiliateJob): string[] {
+  if (job.noSubtitle) {
+    return [
+      "- TANPA SUBTITLE / TANPA TEKS LAYAR: jangan menambahkan subtitle, title/judul, lower-third, upper/source/credit, caption teks, nama produk, harga, ajakan membeli, watermark, atau tulisan overlay apa pun di video. Video harus bersih dari teks tambahan dari awal sampai akhir.",
+      "- Satu-satunya tulisan yang boleh terlihat adalah teks/logo yang memang sudah tercetak pada produk atau kemasannya sesuai foto/link produk (product lock) — itu bagian dari produk, bukan teks overlay. Jangan menambah, mengubah, memperbesar, atau menyorot tulisan tersebut dengan elemen teks baru.",
+    ];
+  }
+  return [
+    ...typographyLines(job),
+    "- Teks layar (bila ada) berbahasa Indonesia, singkat, dan hanya seputar produk (nama produk, keunggulan singkat, ajakan membeli); jangan menutupi produk dan jangan mengarang harga/diskon yang tidak saya sebutkan.",
+  ];
+}
+
+/**
  * Perintah Clone Motion Video + product lock untuk akun Muse terpilih.
  * Pola motion-control: video referensi menentukan gerakan/timing/kamera,
  * foto produk menentukan identitas produk yang tidak boleh berubah.
  */
-function buildCommand(job: AffiliateJob): string {
+export function buildAffiliateCommand(job: AffiliateJob): string {
   const preset = SFX_PRESETS.find((s) => s.id === job.sfxId) ?? SFX_PRESETS[0];
   const lines = [
     "Buatkan VIDEO AFFILIATE REALISTIS untuk saya memakai kemampuan generate video kamu, dengan metode Clone Motion Video berikut:",
@@ -598,8 +624,7 @@ function buildCommand(job: AffiliateJob): string {
     "- TANPA musik latar. Bila ada dialog/narasi, gunakan Bahasa Indonesia yang natural.",
     "",
     "TEKS LAYAR:",
-    ...typographyLines(job),
-    "- Teks layar (bila ada) berbahasa Indonesia, singkat, dan hanya seputar produk (nama produk, keunggulan singkat, ajakan membeli); jangan menutupi produk dan jangan mengarang harga/diskon yang tidak saya sebutkan.",
+    ...affiliateTextLines(job),
     ...(job.extraNote ? ["", `CATATAN TAMBAHAN DARI SAYA: ${job.extraNote}`] : []),
     "",
     "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini.",
@@ -609,7 +634,7 @@ function buildCommand(job: AffiliateJob): string {
   return lines.join("\n");
 }
 
-function buildContinueCommand(job: AffiliateJob): string {
+export function buildAffiliateContinueCommand(job: AffiliateJob): string {
   return [
     "Lanjutkan tugas video affiliate sebelumnya sampai tuntas.",
     `Bahan awal: ${job.summary}`,
@@ -625,8 +650,7 @@ function buildContinueCommand(job: AffiliateJob): string {
       : [`- Durasi yang diminta: sekitar ${job.durationSec} detik (sesuaikan dengan kemampuanmu bila tidak bisa persis).`]),
     "- Clone gerakan, timing, dan gerakan kamera dari video referensi; manusia memperagakan produk yang persis sama dengan foto/link produk (bentuk, warna, material, logo, teks label tidak berubah; tanpa redesign/recolor/rename). Hindari identity drift, anggota tubuh ekstra, dan tangan rusak.",
     `- Sound effect: ${(SFX_PRESETS.find((s) => s.id === job.sfxId) ?? SFX_PRESETS[0]).direction}${job.sfxCustom ? ` Catatan tambahan: ${job.sfxCustom}` : ""} Tanpa musik latar.`,
-    ...typographyLines(job),
-    "- Teks layar (bila ada) berbahasa Indonesia dan tidak menutupi produk.",
+    ...affiliateTextLines(job),
     "Hasil sebelumnya baru berupa gambar diam, itu belum hasil akhir. Animasikan hasil/gambar tersebut memakai kemampuan generate video kamu menjadi video sungguhan dengan ketentuan di atas.",
     "Hasil akhir WAJIB berupa file video (mp4 atau webm) yang dilampirkan di percakapan ini. Jangan kirim gambar diam lagi sebagai hasil akhir, jangan berhenti di tengah, dan jangan minta konfirmasi/pilihan dariku; kerjakan sampai file video selesai.",
   ].join("\n");
@@ -982,15 +1006,33 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     sfxId: preset.id,
     sfxLabel: t(preset.labelKey),
     sfxCustom: sfxCustomDraft.trim(),
-    fontStyleName: selectedFontPreset().name,
-    fontFamily: selectedFontPreset().font,
-    fontSupportFamily: selectedFontPreset().supportFont,
-    fontCharacter: selectedFontPreset().character,
-    fontPaletteName: studioCustomAccent()
-      ? `${selectedFontPalette().name} (aksen custom)`
-      : selectedFontPalette().name,
-    fontAccent: selectedFontPalette().accent,
-    fontTextColor: selectedFontPalette().text,
+    noSubtitle: affiliateNoSubtitleEnabled(),
+    // Mode tanpa subtitle tidak menyimpan paket font: riwayat menampilkan
+    // "Tanpa subtitle" dan perintah lanjutannya mengikuti flag job ini,
+    // bukan pilihan panel saat itu.
+    fontStyleName: affiliateNoSubtitleEnabled()
+      ? t("No subtitles")
+      : selectedFontPreset().name,
+    fontFamily: affiliateNoSubtitleEnabled()
+      ? undefined
+      : selectedFontPreset().font,
+    fontSupportFamily: affiliateNoSubtitleEnabled()
+      ? undefined
+      : selectedFontPreset().supportFont,
+    fontCharacter: affiliateNoSubtitleEnabled()
+      ? undefined
+      : selectedFontPreset().character,
+    fontPaletteName: affiliateNoSubtitleEnabled()
+      ? undefined
+      : studioCustomAccent()
+        ? `${selectedFontPalette().name} (aksen custom)`
+        : selectedFontPalette().name,
+    fontAccent: affiliateNoSubtitleEnabled()
+      ? undefined
+      : selectedFontPalette().accent,
+    fontTextColor: affiliateNoSubtitleEnabled()
+      ? undefined
+      : selectedFontPalette().text,
     createdAtMs: Date.now(),
     status: "mengirim",
     assistantMsgId: null,
@@ -1019,7 +1061,7 @@ async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void>
     const next = await invoke<ManagerSnapshot>("send_direct_message", {
       providerId: "muse",
       uuid: account.uuid,
-      content: buildCommand(job),
+      content: buildAffiliateCommand(job),
       attachments: attachments.length ? attachments : undefined,
     });
     const chat = (next.cueDirectChats ?? []).find(
@@ -1082,7 +1124,7 @@ async function continueJob(
     const next = await invoke<ManagerSnapshot>("send_direct_message", {
       providerId: "muse",
       uuid: account.uuid,
-      content: buildContinueCommand(job),
+      content: buildAffiliateContinueCommand(job),
     });
     const chat = (next.cueDirectChats ?? []).find(
       (c) => (c.providerId ?? "cue") === "muse" && c.accountUuid === account.uuid

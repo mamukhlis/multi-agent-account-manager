@@ -622,6 +622,21 @@
 .studio-font-mode {
   flex-wrap: wrap;
 }
+/* "Tanpa subtitle" (khusus Studio Affiliate): preset, filter peran, dan
+   palet diredupkan + dinonaktifkan; pilihan font terakhir tetap terlihat
+   samar agar jelas akan pulih saat opsi dimatikan. */
+.studio-font-panel--no-subtitle .studio-style-filters,
+.studio-font-panel--no-subtitle .studio-font-grid,
+.studio-font-panel--no-subtitle .studio-palette-row {
+  opacity: 0.45;
+  filter: saturate(0.55);
+  pointer-events: none;
+}
+.studio-font-panel--no-subtitle .studio-font-card:disabled,
+.studio-font-panel--no-subtitle .studio-palette-swatch:disabled,
+.studio-font-panel--no-subtitle .studio-seg-btn:disabled {
+  cursor: not-allowed;
+}
 .studio-font-panel .studio-style-filters {
   margin-top: 10px;
 }

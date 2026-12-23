@@ -162,6 +162,13 @@ interface StudioPrefs {
   fontPresetId: string;
   fontPaletteId: string;
   customAccent: string;
+  /**
+   * Khusus Studio Affiliate: video dibuat tanpa subtitle/teks layar.
+   * Terpisah dari fontMode/preset/palet bersama, jadi pilihan font
+   * Studio Utama tidak ikut berubah dan preset terakhir tetap utuh
+   * saat opsi ini dimatikan lagi.
+   */
+  affiliateNoSubtitle: boolean;
   storytellingId: string;
   /** Tema tampilan Studio: mode terang/gelap + warna aksen. */
   themeMode: "gelap" | "terang";
@@ -178,6 +185,7 @@ function loadPrefs(): StudioPrefs {
     fontPresetId: "broadcast-biru",
     fontPaletteId: "biru-broadcast",
     customAccent: "",
+    affiliateNoSubtitle: false,
     storytellingId: "educational",
     themeMode: "gelap",
     themeAccentId: "biru",
@@ -197,6 +205,7 @@ function loadPrefs(): StudioPrefs {
         /^#[0-9a-f]{6}$/i.test(parsed.customAccent)
           ? parsed.customAccent
           : "",
+      affiliateNoSubtitle: parsed.affiliateNoSubtitle === true,
       storytellingId: storytellingById(String(parsed.storytellingId ?? "")).id,
       themeMode: parsed.themeMode === "terang" ? "terang" : "gelap",
       themeAccentId: themeAccentById(String(parsed.themeAccentId ?? "")).id,
@@ -217,6 +226,8 @@ let fontMode: "rekomendasi" | "manual" = prefs.fontMode;
 let selectedFontPresetId = prefs.fontPresetId;
 let selectedFontPaletteId = prefs.fontPaletteId;
 let customAccent = prefs.customAccent;
+/** Khusus Studio Affiliate: tanpa subtitle/teks layar (lihat StudioPrefs). */
+let affiliateNoSubtitle = prefs.affiliateNoSubtitle;
 let fontRoleFilter: FontRole | "" = "";
 let selectedStorytellingId = prefs.storytellingId;
 let themeMode: "gelap" | "terang" = prefs.themeMode;
@@ -234,6 +245,7 @@ function savePrefs(): void {
       fontPresetId: selectedFontPresetId,
       fontPaletteId: selectedFontPaletteId,
       customAccent,
+      affiliateNoSubtitle,
       storytellingId: selectedStorytellingId,
       themeMode,
       themeAccentId,
@@ -337,6 +349,14 @@ export function studioFontMode(): "rekomendasi" | "manual" {
 /** Aksen custom font saat ini ("" = memakai palet). */
 export function studioCustomAccent(): string {
   return customAccent;
+}
+
+/**
+ * Opsi "Tanpa subtitle" khusus Studio Affiliate aktif atau tidak.
+ * Tidak berpengaruh apa pun ke panel/perintah Studio Utama.
+ */
+export function affiliateNoSubtitleEnabled(): boolean {
+  return affiliateNoSubtitle;
 }
 
 /**
@@ -880,7 +900,10 @@ function fontPreviewHtml(preset: FontPreset, palette: FontPalette): string {
         </span>`;
 }
 
-function fontGridHtml(context: "utama" | "affiliate" = "utama"): string {
+function fontGridHtml(
+  context: "utama" | "affiliate" = "utama",
+  disabled = false
+): string {
   const palette = selectedFontPalette();
   const rec = fontRecommendation();
   const list = FONT_PRESETS.filter(
@@ -894,7 +917,7 @@ function fontGridHtml(context: "utama" | "affiliate" = "utama"): string {
       const active = preset.id === selectedFontPresetId;
       const recommended = preset.id === rec.presetId;
       return `
-      <button class="studio-font-card ${active ? "active" : ""}" data-studio-font-preset="${preset.id}" type="button" aria-pressed="${active}">
+      <button class="studio-font-card ${active ? "active" : ""}" data-studio-font-preset="${preset.id}" type="button" aria-pressed="${active}" ${disabled ? "disabled" : ""}>
         ${fontPreviewHtml(preset, palette)}
         <span class="studio-style-name">${escapeHtml(preset.name)}</span>
         <span class="studio-style-group">${escapeHtml(preset.font)} + ${escapeHtml(preset.supportFont)}</span>
@@ -911,44 +934,50 @@ export function fontPanelHtml(context: "utama" | "affiliate" = "utama"): string 
   const palette = selectedFontPalette();
   const rec = fontRecommendation();
   const style = selectedStyle();
+  // "Tanpa subtitle" hanya ada di Studio Affiliate; Studio Utama tidak
+  // pernah menampilkannya dan tidak terpengaruh flag ini.
+  const noSubtitle = context === "affiliate" && affiliateNoSubtitle;
   return `
-      <section class="studio-panel studio-font-panel">
+      <section class="studio-panel studio-font-panel ${noSubtitle ? "studio-font-panel--no-subtitle" : ""}">
         <h2 class="studio-title">${escapeHtml(t("Font Style"))}</h2>
-        <p class="studio-note studio-font-workflow">${escapeHtml(context === "affiliate" ? t("This font package is used for on-screen text in the affiliate video (product name, price, call to action). You can change it anytime; your manual choice will not be overwritten.") : t("Workflow: pick the animation style first, then Muse recommends a matching font and color. You can change them anytime; your manual choice will not be overwritten."))}</p>
+        <p class="studio-note studio-font-workflow">${escapeHtml(context === "affiliate" ? t("This font package is used for on-screen text in the affiliate video (product name, price, call to action). You can change it anytime; your manual choice will not be overwritten. Pick No subtitles if the video should have no on-screen text at all.") : t("Workflow: pick the animation style first, then Muse recommends a matching font and color. You can change them anytime; your manual choice will not be overwritten."))}</p>
         <div class="studio-seg studio-font-mode" role="group" aria-label="${escapeHtml(t("Font Style"))}">
-          <button class="studio-seg-btn ${fontMode === "rekomendasi" ? "active" : ""}" data-studio-font-mode="rekomendasi" type="button">${escapeHtml(t("Muse recommendation"))}</button>
-          <button class="studio-seg-btn ${fontMode === "manual" ? "active" : ""}" data-studio-font-mode="manual" type="button">${escapeHtml(t("Pick my own"))}</button>
+          <button class="studio-seg-btn ${!noSubtitle && fontMode === "rekomendasi" ? "active" : ""}" data-studio-font-mode="rekomendasi" type="button" aria-pressed="${!noSubtitle && fontMode === "rekomendasi"}">${escapeHtml(t("Muse recommendation"))}</button>
+          <button class="studio-seg-btn ${!noSubtitle && fontMode === "manual" ? "active" : ""}" data-studio-font-mode="manual" type="button" aria-pressed="${!noSubtitle && fontMode === "manual"}">${escapeHtml(t("Pick my own"))}</button>
+          ${context === "affiliate" ? `<button class="studio-seg-btn ${noSubtitle ? "active" : ""}" data-studio-font-mode="tanpa-subtitle" type="button" aria-pressed="${noSubtitle}">${escapeHtml(t("No subtitles"))}</button>` : ""}
         </div>
         <div class="studio-model-status">${escapeHtml(
-          fontMode === "rekomendasi"
-            ? context === "affiliate"
-              ? t("Muse recommendation: {0} · {1}", fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name)
-              : t("Recommended for {0}: {1} · {2} — {3}", style?.name ?? t("Free / let the AI decide"), fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name, rec.reason)
-            : t("Your choice: {0} · {1}", preset.name, customAccent ? t("Custom color {0}", customAccent) : palette.name)
+          noSubtitle
+            ? t("No subtitles: the video is made with no on-screen text at all.")
+            : fontMode === "rekomendasi"
+              ? context === "affiliate"
+                ? t("Muse recommendation: {0} · {1}", fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name)
+                : t("Recommended for {0}: {1} · {2} — {3}", style?.name ?? t("Free / let the AI decide"), fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name, rec.reason)
+              : t("Your choice: {0} · {1}", preset.name, customAccent ? t("Custom color {0}", customAccent) : palette.name)
         )}</div>
         <div class="studio-seg studio-style-filters" role="group" aria-label="${escapeHtml(t("Font role"))}">
           ${FONT_ROLES.map(
             (r) =>
-              `<button class="studio-seg-btn ${fontRoleFilter === r.id ? "active" : ""}" data-studio-font-role="${r.id}" type="button">${escapeHtml(t(r.labelKey))}</button>`
+              `<button class="studio-seg-btn ${fontRoleFilter === r.id ? "active" : ""}" data-studio-font-role="${r.id}" type="button" ${noSubtitle ? "disabled" : ""}>${escapeHtml(t(r.labelKey))}</button>`
           ).join("")}
         </div>
-        <div class="studio-font-grid">${fontGridHtml(context)}</div>
+        <div class="studio-font-grid">${fontGridHtml(context, noSubtitle)}</div>
         <label class="studio-label">${escapeHtml(t("Color preference"))}</label>
         <div class="studio-palette-row">
           ${FONT_PALETTES.map(
             (p) => `
-          <button class="studio-palette-swatch ${p.id === selectedFontPaletteId && !customAccent ? "active" : ""}" data-studio-font-palette="${p.id}" type="button" aria-pressed="${p.id === selectedFontPaletteId && !customAccent}" title="${escapeHtml(p.name)}" style="background:${p.bg};color:${p.text}">
+          <button class="studio-palette-swatch ${p.id === selectedFontPaletteId && !customAccent ? "active" : ""}" data-studio-font-palette="${p.id}" type="button" aria-pressed="${p.id === selectedFontPaletteId && !customAccent}" title="${escapeHtml(p.name)}" style="background:${p.bg};color:${p.text}" ${noSubtitle ? "disabled" : ""}>
             <span class="studio-palette-chip" aria-hidden="true"><span style="background:${p.accent}"></span><span style="background:${p.text}"></span><span style="background:${p.sub}"></span></span>
             <span>${escapeHtml(p.name)}</span>
           </button>`
           ).join("")}
           <label class="studio-palette-swatch studio-palette-custom ${customAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}" style="background:${palette.bg};color:${palette.text}">
             <span class="studio-palette-chip studio-palette-chip-custom" style="background:${escapeHtml(customAccent || palette.accent)}" aria-hidden="true"></span>
-            <input id="studio-font-custom-color" type="color" value="${escapeHtml(customAccent || palette.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" />
+            <input id="studio-font-custom-color" type="color" value="${escapeHtml(customAccent || palette.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" ${noSubtitle ? "disabled" : ""} />
             <span>${escapeHtml(customAccent ? t("Custom {0}", customAccent) : t("Custom color"))}</span>
           </label>
         </div>
-        <p class="studio-note">${escapeHtml(t("The chosen font package applies to subtitle, title, lower-third, and upper (source/credit) text. It is sent as an instruction to the selected Muse account; the result follows that account's capability."))}</p>
+        <p class="studio-note">${escapeHtml(noSubtitle ? t("No subtitles is on for Studio Affiliate only: preset, role filter, and colors are off, and your last font choice is kept for when you turn it back on.") : t("The chosen font package applies to subtitle, title, lower-third, and upper (source/credit) text. It is sent as an instruction to the selected Muse account; the result follows that account's capability."))}</p>
       </section>`;
 }
 
@@ -1361,22 +1390,36 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       host.rerender();
       return;
     }
+    // Panel font dipakai bersama kedua studio dan handler ini melayani
+    // stage mana pun yang sedang tampil; konteks affiliate dikenali dari
+    // stage-nya agar flag "tanpa subtitle" tidak berubah dari Studio Utama.
+    const inAffiliate = Boolean(target.closest(".affiliate-stage"));
     const fontModeBtn = target.closest<HTMLButtonElement>("[data-studio-font-mode]");
     if (fontModeBtn) {
-      fontMode = fontModeBtn.dataset.studioFontMode === "manual" ? "manual" : "rekomendasi";
-      if (fontMode === "rekomendasi") applyFontRecommendation();
+      const mode = fontModeBtn.dataset.studioFontMode;
+      if (mode === "tanpa-subtitle") {
+        // Hanya dirender di Studio Affiliate; preset/palet/mode bersama
+        // dibiarkan utuh agar kembali ke mode font memulihkannya persis.
+        if (inAffiliate) affiliateNoSubtitle = true;
+      } else {
+        if (inAffiliate) affiliateNoSubtitle = false;
+        fontMode = mode === "manual" ? "manual" : "rekomendasi";
+        if (fontMode === "rekomendasi") applyFontRecommendation();
+      }
       savePrefs();
       host.rerender();
       return;
     }
     const fontRoleBtn = target.closest<HTMLButtonElement>("[data-studio-font-role]");
     if (fontRoleBtn) {
+      if (inAffiliate && affiliateNoSubtitle) return;
       fontRoleFilter = (fontRoleBtn.dataset.studioFontRole ?? "") as FontRole | "";
       host.rerender();
       return;
     }
     const fontCard = target.closest<HTMLButtonElement>("[data-studio-font-preset]");
     if (fontCard) {
+      if (inAffiliate && affiliateNoSubtitle) return;
       selectedFontPresetId = fontPresetById(fontCard.dataset.studioFontPreset ?? "").id;
       fontMode = "manual";
       savePrefs();
@@ -1397,6 +1440,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     }
     const paletteBtn = target.closest<HTMLButtonElement>("[data-studio-font-palette]");
     if (paletteBtn) {
+      if (inAffiliate && affiliateNoSubtitle) return;
       selectedFontPaletteId = fontPaletteById(paletteBtn.dataset.studioFontPalette ?? "").id;
       customAccent = "";
       fontMode = "manual";
@@ -1435,6 +1479,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     if (chip) chip.style.background = value;
   });
   customColor?.addEventListener("change", (ev) => {
+    if (root.classList.contains("affiliate-stage") && affiliateNoSubtitle) return;
     customAccent = (ev.currentTarget as HTMLInputElement).value;
     fontMode = "manual";
     savePrefs();
