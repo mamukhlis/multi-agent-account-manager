@@ -10,42 +10,34 @@
    grid kartu membulat + teal (salah satu preset) meniru referensi POS.
    Semua panel memakai variabel --studio-* agar mode terang/gelap dan
    aksen berlaku menyeluruh, bukan sebagian. */
-.wx-stage.studio-stage {
-  --studio-bg: #101318;
-  --studio-surface: #1a1e26;
-  --studio-surface-2: #222834;
-  --studio-text: #eef1f6;
-  --studio-muted: #9aa5b5;
-  --studio-border: rgba(255, 255, 255, 0.1);
-  --studio-border-strong: rgba(255, 255, 255, 0.28);
-  --studio-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --studio-warn: #ffc46b;
-  --studio-warn-border: rgba(255, 196, 107, 0.45);
-  --studio-warn-soft: rgba(255, 196, 107, 0.08);
-  --studio-danger: #ff8f8f;
-  --studio-scrollbar: rgba(255, 255, 255, 0.22);
-  --studio-media-bg: #000000;
+/* Token panel Studio memetakan token global --sk-* (redesign.css) yang
+   digerakkan theme.ts: mode terang/gelap + aksen yang sama dengan seluruh
+   aplikasi. Kelas studio-theme-terang/gelap dipertahankan untuk
+   kompatibilitas render, tetapi nilainya tidak lagi bercabang di sini. */
+.wx-stage.studio-stage,
+.wx-stage.studio-stage.studio-theme-terang,
+.wx-stage.studio-stage.studio-theme-gelap {
+  --studio-bg: var(--sk-bg, #0a101d);
+  --studio-surface: var(--sk-surface, #141c2c);
+  --studio-surface-2: var(--sk-surface-2, #1a2438);
+  --studio-text: var(--sk-text, #eef2f8);
+  --studio-muted: var(--sk-muted, #9fb0c6);
+  --studio-border: var(--sk-border, rgba(255, 255, 255, 0.09));
+  --studio-border-strong: var(--sk-border-strong, rgba(255, 255, 255, 0.22));
+  --studio-shadow: var(--sk-shadow-sm, 0 2px 10px rgba(0, 0, 0, 0.3));
+  --studio-accent: var(--sk-accent, #1d7fe0);
+  --studio-accent-2: var(--sk-accent-2, #0b4f9e);
+  --studio-accent-soft: var(--sk-accent-soft, rgba(29, 127, 224, 0.22));
+  --studio-on-accent: var(--sk-on-accent, #ffffff);
+  --studio-warn: var(--sk-warn, #fbbf24);
+  --studio-warn-border: rgba(245, 158, 11, 0.45);
+  --studio-warn-soft: var(--sk-warn-soft, rgba(245, 158, 11, 0.14));
+  --studio-danger: var(--sk-danger, #f87171);
+  --studio-scrollbar: var(--sk-scrollbar, rgba(255, 255, 255, 0.24));
+  --studio-media-bg: #0b1220;
   background: var(--studio-bg);
   color: var(--studio-text);
-  color-scheme: dark;
   font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-}
-.wx-stage.studio-stage.studio-theme-terang {
-  --studio-bg: #eef2f7;
-  --studio-surface: #ffffff;
-  --studio-surface-2: #f3f6fa;
-  --studio-text: #17202b;
-  --studio-muted: #5b6b7d;
-  --studio-border: #e2e8f0;
-  --studio-border-strong: #b9c6d6;
-  --studio-shadow: 0 8px 24px rgba(23, 42, 66, 0.08);
-  --studio-warn: #b45309;
-  --studio-warn-border: rgba(180, 83, 9, 0.45);
-  --studio-warn-soft: rgba(245, 158, 11, 0.1);
-  --studio-danger: #dc2626;
-  --studio-scrollbar: rgba(23, 42, 66, 0.28);
-  --studio-media-bg: #0b1220;
-  color-scheme: light;
 }
 .studio-hero-wrap { padding: 16px 16px 0; }
 .studio-hero {

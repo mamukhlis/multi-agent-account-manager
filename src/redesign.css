@@ -1,0 +1,1303 @@
+/* ==========================================================================
+   Studio Kita — Redesain menyeluruh seluruh aplikasi (2026-12-23)
+   --------------------------------------------------------------------------
+   Bahasa desain dari 3 referensi dashboard Andro (amati–tiru–modifikasi,
+   tanpa nama/logo/merek referensi):
+   - Referensi oranye bersih: kartu putih radius besar, label kecil uppercase,
+     nilai/judul besar, bayangan sangat lembut, whitespace lega, chip pill.
+   - Referensi biru: sidebar gradasi warna aksen dengan teks putih, hero
+     gradasi + kartu statistik kaca, kartu statistik angka besar + bilah
+     progres membulat, tombol primer penuh warna.
+   - Referensi teal POS: sidebar warna solid, menu aktif pill putih, grid
+     kartu gambar membulat, chip kategori pill, aksen teal (salah satu preset).
+
+   Layout/alur lama dipertahankan persis (tab atas, sidebar akun kiri, panel
+   studio, urutan kontrol). Yang berubah adalah part visualnya: token warna,
+   permukaan, radius, bayangan, tipografi, dan status aktif/hover/fokus di
+   SEMUA permukaan — kerangka, sidebar akun, Kontak, Catatan, bingkai chat,
+   Pengaturan/dialog/menu/toast/kartu persetujuan, Studio Utama & Affiliate.
+
+   File ini dimuat terakhir (setelah styles.css + studio.css) dan bekerja
+   lewat design token --sk-* + override terarah, bukan mengedit 16 ribu baris
+   styles.css. Mode terang/gelap + aksen berasal dari theme.ts (satu sumber
+   kebenaran): data-theme di <html> dan --sk-accent* di documentElement.
+   Tanpa library UI baru, tanpa gambar latar, tanpa blur besar: permukaan
+   solid menggantikan kaca cair lama sehingga lebih ringan di RAM/GPU.
+   ========================================================================== */
+
+/* ---------- 1. Design token ---------- */
+:root {
+  --sk-bg: #edf1f7;
+  --sk-surface: #ffffff;
+  --sk-surface-2: #f3f6fb;
+  --sk-surface-3: #e8eef7;
+  --sk-text: #16202e;
+  --sk-muted: #5b6b7f;
+  --sk-faint: #8a99ad;
+  --sk-border: #e1e8f1;
+  --sk-border-strong: #c6d2e2;
+  --sk-accent: #1d7fe0;
+  --sk-accent-2: #0b4f9e;
+  --sk-accent-soft: rgba(29, 127, 224, 0.12);
+  --sk-on-accent: #ffffff;
+  --sk-success: #16a34a;
+  --sk-warn: #b45309;
+  --sk-warn-soft: rgba(245, 158, 11, 0.12);
+  --sk-danger: #dc2626;
+  --sk-danger-soft: rgba(220, 38, 38, 0.09);
+  --sk-radius-lg: 18px;
+  --sk-radius-md: 14px;
+  --sk-radius-sm: 10px;
+  --sk-shadow: 0 10px 30px rgba(23, 42, 66, 0.09);
+  --sk-shadow-sm: 0 2px 10px rgba(23, 42, 66, 0.06);
+  --sk-shadow-lg: 0 24px 60px rgba(15, 30, 52, 0.22);
+  --sk-scrollbar: rgba(23, 42, 66, 0.28);
+  color-scheme: light;
+
+  /* Petakan variabel lama ke token baru agar permukaan lama ikut berubah. */
+  --rail-bg: var(--sk-surface);
+  --rail-hover: var(--sk-surface-2);
+  --rail-active: var(--sk-accent-soft);
+  --list-bg: var(--sk-surface);
+  --stage-bg: var(--sk-bg);
+  --card-hover: var(--sk-surface-2);
+  --card-active: var(--sk-accent-soft);
+  --card-active-border: var(--sk-accent);
+  --border: var(--sk-border);
+  --border-strong: var(--sk-border-strong);
+  --text-main: var(--sk-text);
+  --text-sub: var(--sk-muted);
+  --text-muted: var(--sk-faint);
+  --online: var(--sk-success);
+  --danger: var(--sk-danger);
+  --danger-hover: #b91c1c;
+  --danger-soft: var(--sk-danger-soft);
+  --warn-bg: var(--sk-warn-soft);
+  --warn-border: rgba(245, 158, 11, 0.45);
+  --warn-text: var(--sk-warn);
+  --bg: var(--sk-bg);
+  --bg-soft: var(--sk-surface-2);
+  --surface: var(--sk-surface);
+  --card-bg: var(--sk-surface);
+  --panel-bg: var(--sk-surface);
+  --text: var(--sk-text);
+}
+
+:root[data-theme="dark"] {
+  --sk-bg: #0a101d;
+  --sk-surface: #141c2c;
+  --sk-surface-2: #1a2438;
+  --sk-surface-3: #222f49;
+  --sk-text: #eef2f8;
+  --sk-muted: #9fb0c6;
+  --sk-faint: #6e8099;
+  --sk-border: rgba(255, 255, 255, 0.09);
+  --sk-border-strong: rgba(255, 255, 255, 0.22);
+  --sk-success: #34d399;
+  --sk-warn: #fbbf24;
+  --sk-warn-soft: rgba(245, 158, 11, 0.14);
+  --sk-danger: #f87171;
+  --sk-danger-soft: rgba(239, 68, 68, 0.15);
+  --sk-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
+  --sk-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.3);
+  --sk-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --sk-scrollbar: rgba(255, 255, 255, 0.24);
+  color-scheme: dark;
+  --danger-hover: #ef4444;
+  --warn-border: rgba(245, 158, 11, 0.4);
+}
+
+/* Variabel shell lama (--wx-*) diarahkan ke token yang sama. */
+.desktop-shell.wx-desktop,
+:root[data-theme="dark"] .desktop-shell.wx-desktop {
+  --wx-rail-bg: transparent;
+  --wx-rail-icon: rgba(255, 255, 255, 0.82);
+  --wx-rail-hover: rgba(255, 255, 255, 0.16);
+  --wx-rail-hover-text: #ffffff;
+  --wx-rail-active: #ffffff;
+  --wx-rail-divider: rgba(255, 255, 255, 0.22);
+  --wx-list-bg: transparent;
+  --wx-list-hover: rgba(255, 255, 255, 0.14);
+  --wx-list-active: #ffffff;
+  --wx-stage-bg: var(--sk-surface);
+  --wx-header-bg: var(--sk-surface);
+  --wx-drawer-bg: var(--sk-surface-2);
+  --wx-composer-bg: var(--sk-surface-2);
+  --wx-card-bg: var(--sk-surface);
+  --wx-input-bg: var(--sk-surface-2);
+  --wx-border: var(--sk-border);
+  --wx-accent: var(--sk-accent);
+  --wx-accent-hover: var(--sk-accent-2);
+  --wx-text: var(--sk-text);
+  --wx-text-sub: var(--sk-muted);
+  --wx-text-muted: var(--sk-faint);
+  --glass-surface: var(--sk-surface);
+  --glass-surface-strong: var(--sk-surface);
+  --glass-border: var(--sk-border);
+  --glass-inner-border: var(--sk-border);
+  --glass-highlight: none;
+  --glass-shadow: var(--sk-shadow-sm);
+  --glass-modal-shadow: var(--sk-shadow-lg);
+  --lg-item-bg: var(--sk-surface-2);
+  --lg-item-hover: var(--sk-surface-3);
+  --lg-lens-bg: var(--sk-surface);
+  --lg-lens-border: var(--sk-border);
+  --lg-lens-shadow: var(--sk-shadow-sm);
+}
+
+body {
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  background: var(--sk-bg);
+  color: var(--sk-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 1px;
+}
+
+::selection {
+  background: var(--sk-accent-soft);
+}
+
+/* Scrollbar ramping seragam di seluruh aplikasi. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sk-scrollbar) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--sk-scrollbar);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- 2. Kerangka utama ---------- */
+/* Blob kaca cair lama dimatikan: latar bersih + lebih ringan. */
+.lg-blobs,
+.lg-blob,
+.lg-lens-layer {
+  display: none !important;
+}
+
+.desktop-shell.wx-desktop,
+:root[data-theme="dark"] .desktop-shell.wx-desktop {
+  background:
+    radial-gradient(900px 420px at 85% -120px, var(--sk-accent-soft), transparent 65%),
+    var(--sk-bg);
+  color: var(--sk-text);
+  padding: 12px;
+  gap: 12px;
+}
+
+.wx-desktop .wx-workspace-body {
+  gap: 12px;
+}
+
+/* Permukaan panel utama: kartu solid radius besar, tanpa blur. */
+.wx-desktop .wx-rail,
+.wx-desktop .wx-middle-col,
+.wx-desktop .wx-split-social-list-col,
+.wx-desktop .wx-stage,
+.wx-desktop .wx-split-social-pane,
+.wx-desktop .glass-topbar,
+.wx-desktop .glass-split-left-card {
+  border-radius: var(--sk-radius-lg);
+  border: 1px solid var(--sk-border);
+  box-shadow: var(--sk-shadow-sm);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.wx-desktop .wx-stage,
+.wx-desktop .wx-split-social-pane,
+.wx-desktop .glass-split-left-card {
+  background: var(--sk-surface);
+  color: var(--sk-text);
+}
+
+/* ---------- 3. Bilah tab atas ---------- */
+.wx-desktop .glass-topbar {
+  background: var(--sk-surface);
+  height: 56px;
+  flex: 0 0 56px;
+  padding: 0 14px;
+}
+
+.glass-topbar-brand-img {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.glass-topbar-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--sk-text);
+}
+
+/* Tab Kontak | Catatan | Studio Utama | Studio Affiliate sebagai pill. */
+.lg-topbar-nav-chips {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+  margin-left: 10px;
+}
+
+.lg-topbar-chip {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--sk-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.lg-topbar-chip:hover {
+  background: var(--sk-surface-3);
+  color: var(--sk-text);
+}
+
+.lg-topbar-chip.active {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  border-color: transparent;
+  box-shadow: 0 4px 14px var(--sk-accent-soft);
+}
+
+.glass-seg-pill {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.glass-seg-btn {
+  color: var(--sk-muted);
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+.glass-seg-btn:hover {
+  color: var(--sk-text);
+}
+
+.glass-seg-btn.active,
+:root[data-theme="dark"] .glass-seg-btn.active {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  box-shadow: 0 3px 10px var(--sk-accent-soft);
+}
+
+.glass-icon-pill,
+.glass-cmd-pill,
+.glass-account-pill {
+  height: 32px;
+  border-radius: var(--sk-radius-sm);
+  border: 1px solid var(--sk-border);
+  background: var(--sk-surface-2);
+  color: var(--sk-muted);
+  font-weight: 650;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.glass-icon-pill {
+  width: 32px;
+}
+
+.glass-icon-pill:hover,
+.glass-cmd-pill:hover,
+.glass-account-pill:hover {
+  background: var(--sk-accent-soft);
+  border-color: var(--sk-accent);
+  color: var(--sk-accent);
+}
+
+.glass-cmd-kbd {
+  background: var(--sk-surface-3);
+  color: var(--sk-muted);
+  border-radius: 6px;
+}
+
+.glass-account-avatar {
+  background: linear-gradient(135deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  border-radius: 8px;
+}
+
+/* ---------- 4. Sidebar akun (gradasi aksen, teks putih) ---------- */
+.wx-desktop .wx-rail,
+.wx-desktop .wx-middle-col,
+.wx-desktop .wx-split-social-list-col {
+  background:
+    radial-gradient(420px 260px at 110% -60px, rgba(255, 255, 255, 0.22), transparent 65%),
+    linear-gradient(175deg, var(--sk-accent), var(--sk-accent-2));
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: var(--sk-shadow);
+}
+
+.wx-rail-btn,
+.wx-rail-util-btn {
+  border-radius: var(--sk-radius-md);
+  color: rgba(255, 255, 255, 0.82);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.wx-rail-btn:hover,
+.wx-rail-util-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.wx-rail-btn.active {
+  background: #ffffff;
+  color: var(--sk-accent-2);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.wx-rail-btn.active .wx-rail-icon,
+.wx-rail-btn.active .wx-rail-label {
+  color: var(--sk-accent-2);
+}
+
+.wx-rail-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* Pencarian + tombol tambah di sidebar. */
+.wx-desktop .wx-middle-col .wx-search-bar,
+.wx-desktop .wx-split-social-list-col .wx-search-bar {
+  background: transparent;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--sk-radius-lg) var(--sk-radius-lg) 0 0;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.wx-middle-col .wx-search-box,
+.wx-split-social-list-col .wx-search-box {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  height: 34px;
+  padding: 0 12px;
+}
+
+.wx-middle-col .wx-search-icon,
+.wx-middle-col .wx-search-clear {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.wx-middle-col .wx-search-input {
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.wx-middle-col .wx-search-input::placeholder {
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.wx-middle-col .wx-plus-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--sk-accent-2);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.wx-middle-col .wx-plus-btn:hover,
+.wx-middle-col .wx-plus-btn.active {
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--sk-accent-2);
+}
+
+.wx-middle-col .wx-sort-toggle-btn {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.wx-middle-col .wx-sort-toggle-btn.active {
+  background: #ffffff;
+  color: var(--sk-accent-2);
+}
+
+/* Chip filter kategori di daftar akun. */
+.wx-middle-col .wx-chat-filter-bar {
+  background: transparent;
+}
+
+.wx-middle-col .wx-chat-filter-pill {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+.wx-middle-col .wx-chat-filter-pill:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.wx-middle-col .wx-chat-filter-pill.active {
+  background: #ffffff;
+  color: var(--sk-accent-2);
+  border-color: transparent;
+}
+
+/* Label seksi kecil uppercase ala referensi. */
+.wx-middle-col .wx-contact-section-head,
+.wx-middle-col .wx-list-section-label {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Baris akun sebagai kartu kaca di atas gradasi. */
+.wx-desktop .wx-middle-col .wx-chat-row,
+.wx-desktop .wx-middle-col .wx-contact-row,
+.wx-desktop .wx-middle-col .wx-contact-row.account-row,
+.wx-desktop .wx-split-social-list-col .wx-chat-row,
+.wx-desktop .wx-split-social-list-col .wx-contact-row {
+  margin: 6px 10px;
+  padding: 10px 12px;
+  border-radius: var(--sk-radius-md);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.wx-desktop .wx-middle-col .wx-chat-row:hover,
+.wx-desktop .wx-middle-col .wx-contact-row:hover,
+.wx-desktop .wx-middle-col .wx-contact-row.account-row:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.wx-desktop .wx-middle-col .wx-chat-row.active,
+.wx-desktop .wx-middle-col .wx-contact-row.active,
+.wx-desktop .wx-middle-col .wx-contact-row.account-row.active {
+  background: #ffffff;
+  border-color: transparent;
+  color: var(--sk-text);
+  box-shadow: var(--sk-shadow);
+}
+
+.wx-middle-col .wx-chat-name,
+.wx-middle-col .wx-contact-name {
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-chat-name,
+.wx-middle-col .wx-contact-row.active .wx-contact-name {
+  color: var(--sk-text);
+}
+
+.wx-middle-col .wx-chat-sub,
+.wx-middle-col .wx-contact-sub,
+.wx-middle-col .wx-chat-time,
+.wx-middle-col .wx-chat-preview {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-chat-sub,
+.wx-middle-col .wx-contact-row.active .wx-contact-sub,
+.wx-middle-col .wx-chat-row.active .wx-chat-time,
+.wx-middle-col .wx-chat-row.active .wx-chat-preview {
+  color: var(--sk-muted);
+}
+
+.wx-middle-col .wx-chat-avatar,
+.wx-middle-col .wx-contact-avatar {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.wx-middle-col .wx-presence-dot,
+.wx-middle-col .status-dot {
+  border-color: var(--sk-accent-2);
+}
+
+.wx-middle-col .count-badge,
+.wx-middle-col .wx-unread-badge {
+  background: #ffffff;
+  color: var(--sk-accent-2);
+  font-weight: 800;
+}
+
+.wx-middle-col .wx-chat-row.active .count-badge,
+.wx-middle-col .wx-contact-row.active .count-badge {
+  background: var(--sk-accent);
+  color: var(--sk-on-accent);
+}
+
+/* Bilah kuota membulat ala referensi. */
+.wx-middle-col .wx-quota-bar,
+.wx-middle-col .quota-bar-track {
+  background: rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.wx-middle-col .wx-quota-bar > i,
+.wx-middle-col .quota-bar-fill {
+  background: #ffffff;
+  border-radius: 999px;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-bar,
+.wx-middle-col .wx-contact-row.active .wx-quota-bar {
+  background: var(--sk-surface-3);
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-bar > i,
+.wx-middle-col .wx-contact-row.active .wx-quota-bar > i {
+  background: linear-gradient(90deg, var(--sk-accent), var(--sk-accent-2));
+}
+
+.wx-middle-col .wx-quota-text,
+.wx-middle-col .wx-quota-reset,
+.wx-middle-col .quota-val {
+  color: rgba(255, 255, 255, 0.82);
+  font-weight: 650;
+}
+
+.wx-middle-col .wx-chat-row.active .wx-quota-text,
+.wx-middle-col .wx-contact-row.active .wx-quota-text,
+.wx-middle-col .wx-chat-row.active .wx-quota-reset {
+  color: var(--sk-muted);
+}
+
+.wx-middle-col .wx-contact-empty,
+.wx-middle-col .wx-list-empty {
+  color: rgba(255, 255, 255, 0.82);
+  border: 1px dashed rgba(255, 255, 255, 0.4);
+  border-radius: var(--sk-radius-md);
+  margin: 10px;
+  padding: 14px;
+  text-align: center;
+}
+
+/* Mode kompak 76px: avatar + 3 karakter tetap di tengah kartu. */
+.wx-desktop .wx-middle-col.is-compact .wx-chat-row,
+.wx-desktop .wx-middle-col.is-compact .wx-contact-row,
+.wx-desktop .wx-middle-col.is-compact .wx-contact-row.account-row {
+  margin: 6px 8px;
+  padding: 8px 4px;
+  border-radius: var(--sk-radius-md);
+}
+
+.wx-middle-col.is-compact .wx-search-box {
+  border-radius: 50%;
+}
+
+/* Pegangan seret sidebar. */
+.wx-col-resizer:hover,
+.wx-col-resizer:active {
+  background: var(--sk-accent-soft);
+}
+
+/* ---------- 5. Bingkai area chat (isi WebView tidak ikut berubah) ---------- */
+.wx-stage-header,
+.group-chat-header,
+.cue-direct-header {
+  background: var(--sk-surface);
+  border-bottom: 1px solid var(--sk-border);
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.wx-stage-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--sk-text);
+}
+
+.wx-stage-mode-pill,
+.wx-stage-quota-pill,
+.wx-stage-route-pill,
+.status-pill {
+  background: var(--sk-accent-soft);
+  color: var(--sk-accent-2);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"] .wx-stage-mode-pill,
+:root[data-theme="dark"] .wx-stage-quota-pill,
+:root[data-theme="dark"] .wx-stage-route-pill {
+  color: var(--sk-accent);
+}
+
+.wx-hdr-btn,
+.wx-drawer-corner-btn,
+.ghost-icon-btn,
+.icon-btn:not(.primary) {
+  height: 32px;
+  border-radius: var(--sk-radius-sm);
+  border: 1px solid var(--sk-border);
+  background: var(--sk-surface-2);
+  color: var(--sk-muted);
+  font-weight: 650;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.wx-hdr-btn.icon-only,
+.wx-drawer-corner-btn {
+  width: 32px;
+}
+
+.wx-hdr-btn:hover,
+.wx-hdr-btn.active,
+.wx-drawer-corner-btn:hover,
+.wx-drawer-corner-btn.active,
+.ghost-icon-btn:hover {
+  background: var(--sk-accent-soft);
+  border-color: var(--sk-accent);
+  color: var(--sk-accent);
+}
+
+.wx-hdr-btn.danger:hover {
+  background: var(--sk-danger-soft);
+  border-color: var(--sk-danger);
+  color: var(--sk-danger);
+}
+
+/* Gelembung chat grup + komposer mengikuti token. */
+.group-bubble.assistant,
+:root[data-theme="dark"] .wx-desktop .group-bubble.assistant {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  color: var(--sk-text);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.group-bubble.user,
+.wx-desktop .group-bubble.user {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  border-radius: var(--sk-radius-md);
+  box-shadow: 0 6px 18px var(--sk-accent-soft);
+}
+
+.wx-desktop .group-input-row,
+.composer-input-box {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: 999px;
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.wx-detail-drawer {
+  background: var(--sk-surface-2);
+  border-left: 1px solid var(--sk-border);
+  color: var(--sk-text);
+}
+
+.wx-drawer-card {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.wx-drawer-section-title {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--sk-muted);
+}
+
+/* ---------- 6. Kontak & Catatan di area stage ---------- */
+.wx-contacts-toolbar {
+  background: var(--sk-surface);
+  border-bottom: 1px solid var(--sk-border);
+}
+
+.wx-stage .wx-contact-row,
+.wx-stage .account-row {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  margin: 6px 12px;
+  padding: 10px 12px;
+  color: var(--sk-text);
+  box-shadow: none;
+}
+
+.wx-stage .wx-contact-row:hover,
+.wx-stage .account-row:hover {
+  background: var(--sk-accent-soft);
+  border-color: var(--sk-accent);
+}
+
+.wx-stage .wx-contact-row.active,
+.wx-stage .account-row.active {
+  background: var(--sk-accent-soft);
+  border-color: var(--sk-accent);
+  box-shadow: inset 3px 0 0 var(--sk-accent);
+}
+
+.note-card,
+.note-action-card {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-lg);
+  box-shadow: var(--sk-shadow-sm);
+  color: var(--sk-text);
+  transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.note-card:hover,
+.note-action-card:hover {
+  border-color: var(--sk-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--sk-shadow);
+}
+
+.note-tag-pill,
+.note-kind-badge,
+.note-status-badge {
+  background: var(--sk-accent-soft);
+  color: var(--sk-accent-2);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"] .note-tag-pill,
+:root[data-theme="dark"] .note-kind-badge,
+:root[data-theme="dark"] .note-status-badge {
+  color: var(--sk-accent);
+}
+
+/* ---------- 7. Tombol, input, chip umum ---------- */
+.btn,
+.mini-btn {
+  border-radius: 11px;
+  border: 1px solid var(--sk-border);
+  background: var(--sk-surface-2);
+  color: var(--sk-text);
+  font-weight: 650;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.btn:hover:not(:disabled),
+.mini-btn:hover:not(:disabled) {
+  border-color: var(--sk-accent);
+  color: var(--sk-accent);
+}
+
+.btn:active:not(:disabled),
+.mini-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn.primary,
+.mini-btn.primary {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  border-color: transparent;
+  color: var(--sk-on-accent);
+  box-shadow: 0 6px 18px var(--sk-accent-soft);
+}
+
+.btn.primary:hover:not(:disabled),
+.mini-btn.primary:hover:not(:disabled) {
+  color: var(--sk-on-accent);
+  filter: brightness(1.06);
+}
+
+.btn.danger {
+  background: var(--sk-danger);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btn.danger-outline,
+.mini-btn.danger {
+  background: transparent;
+  border-color: var(--sk-danger);
+  color: var(--sk-danger);
+}
+
+.btn.danger-outline:hover:not(:disabled),
+.mini-btn.danger:hover:not(:disabled) {
+  background: var(--sk-danger-soft);
+  color: var(--sk-danger);
+}
+
+.btn:disabled,
+.mini-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="url"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+select,
+textarea,
+.modal-input,
+.modal-select,
+.modal-textarea,
+.note-input,
+.note-content-textarea,
+.approval-input {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: 12px;
+  color: var(--sk-text);
+  font: inherit;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.modal-input:focus,
+.modal-select:focus,
+.modal-textarea:focus {
+  border-color: var(--sk-accent);
+  box-shadow: 0 0 0 3px var(--sk-accent-soft);
+  outline: none;
+}
+
+input[type="checkbox"],
+input[type="radio"],
+.setting-checkbox {
+  accent-color: var(--sk-accent);
+  width: 17px;
+  height: 17px;
+}
+
+input[type="range"] {
+  accent-color: var(--sk-accent);
+}
+
+/* ---------- 8. Dialog, menu, toast, persetujuan ---------- */
+.inline-modal,
+:root[data-theme="dark"] .inline-modal {
+  background: rgba(8, 14, 26, 0.52);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.modal-card,
+:root[data-theme="dark"] .modal-card,
+.wx-desktop > .inline-modal .modal-card {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: 20px;
+  box-shadow: var(--sk-shadow-lg);
+  color: var(--sk-text);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.modal-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--sk-text);
+}
+
+.modal-desc,
+.modal-hint {
+  color: var(--sk-muted);
+}
+
+.modal-head,
+.modal-footer {
+  border-color: var(--sk-border);
+}
+
+.wx-plus-menu,
+.group-mention-menu,
+.direct-topics-popover,
+.wx-quota-popover,
+.mobile-quick-menu {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  box-shadow: var(--sk-shadow-lg);
+  color: var(--sk-text);
+  padding: 6px;
+}
+
+.wx-plus-item {
+  border-radius: var(--sk-radius-sm);
+  color: var(--sk-text);
+  font-weight: 600;
+}
+
+.wx-plus-item:hover {
+  background: var(--sk-accent-soft);
+  color: var(--sk-accent-2);
+}
+
+:root[data-theme="dark"] .wx-plus-item:hover {
+  color: var(--sk-accent);
+}
+
+.wx-plus-divider {
+  background: var(--sk-border);
+}
+
+.download-toast,
+.wx-top-toast,
+:root[data-theme="dark"] .download-toast,
+:root[data-theme="dark"] .desktop-shell.wx-desktop > .wx-top-toast {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  box-shadow: var(--sk-shadow-lg);
+  color: var(--sk-text);
+}
+
+.download-toast.success {
+  border-color: var(--sk-success);
+}
+
+.download-toast.error,
+.wx-top-toast.is-error {
+  border-color: var(--sk-danger);
+}
+
+.approval-card,
+.studio-approval {
+  background: var(--sk-warn-soft);
+  border: 1px solid var(--sk-warn-border, rgba(245, 158, 11, 0.45));
+  border-left: 4px solid var(--sk-warn);
+  border-radius: var(--sk-radius-md);
+  color: var(--sk-text);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.approval-title,
+.studio-approval-title {
+  font-weight: 800;
+  color: var(--sk-text);
+}
+
+/* ---------- 9. Pengaturan ---------- */
+.settings-nav-col {
+  background: var(--sk-surface-2);
+  border-right: 1px solid var(--sk-border);
+}
+
+.settings-nav-item,
+.settings-tab-btn {
+  border-radius: var(--sk-radius-sm);
+  color: var(--sk-muted);
+  font-weight: 650;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.settings-nav-item:hover,
+.settings-tab-btn:hover {
+  background: var(--sk-surface-3);
+  color: var(--sk-text);
+}
+
+.settings-nav-item.active,
+.settings-tab-btn.active {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  box-shadow: 0 4px 14px var(--sk-accent-soft);
+}
+
+.appearance-section,
+.setting-row,
+.settings-tab-body .appearance-section {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+}
+
+.appearance-title {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: var(--sk-text);
+}
+
+.appearance-sub {
+  color: var(--sk-muted);
+}
+
+.appearance-seg {
+  background: var(--sk-surface-3);
+  border: 1px solid var(--sk-border);
+  border-radius: 999px;
+  padding: 3px;
+}
+
+.appearance-seg-btn {
+  border-radius: 999px;
+  color: var(--sk-muted);
+  font-weight: 650;
+}
+
+.appearance-seg-btn.active {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+}
+
+.appearance-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--sk-surface);
+  box-shadow: 0 0 0 1px var(--sk-border-strong), var(--sk-shadow-sm);
+}
+
+.appearance-swatch.active {
+  box-shadow: 0 0 0 2px var(--sk-surface), 0 0 0 4px var(--sk-accent);
+}
+
+/* ---------- 10. Panel Studio Utama & Affiliate (token yang sama) ---------- */
+.wx-stage.studio-stage,
+.wx-stage.studio-stage.studio-theme-terang,
+.wx-stage.studio-stage.studio-theme-gelap {
+  --studio-bg: var(--sk-bg);
+  --studio-surface: var(--sk-surface);
+  --studio-surface-2: var(--sk-surface-2);
+  --studio-text: var(--sk-text);
+  --studio-muted: var(--sk-muted);
+  --studio-border: var(--sk-border);
+  --studio-border-strong: var(--sk-border-strong);
+  --studio-shadow: var(--sk-shadow-sm);
+  --studio-accent: var(--sk-accent);
+  --studio-accent-2: var(--sk-accent-2);
+  --studio-accent-soft: var(--sk-accent-soft);
+  --studio-on-accent: var(--sk-on-accent);
+  --studio-warn: var(--sk-warn);
+  --studio-warn-soft: var(--sk-warn-soft);
+  --studio-danger: var(--sk-danger);
+  --studio-scrollbar: var(--sk-scrollbar);
+  background: var(--sk-bg);
+  color: var(--sk-text);
+}
+
+.studio-hero {
+  border-radius: 22px;
+  box-shadow: var(--sk-shadow);
+}
+
+.studio-theme-controls,
+.studio-hero-stat {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.studio-panel,
+.studio-gallery {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-lg);
+  box-shadow: var(--sk-shadow-sm);
+}
+
+.studio-title,
+.affiliate-section-title {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--sk-text);
+}
+
+.studio-label {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--sk-muted);
+  opacity: 1;
+}
+
+.studio-select,
+.studio-prompt,
+.studio-style-search,
+.affiliate-note-input {
+  background: var(--sk-surface-2);
+  border: 1px solid var(--sk-border);
+  border-radius: 12px;
+  color: var(--sk-text);
+}
+
+.studio-select:focus,
+.studio-prompt:focus,
+.studio-style-search:focus {
+  border-color: var(--sk-accent);
+  box-shadow: 0 0 0 3px var(--sk-accent-soft);
+  outline: none;
+}
+
+.studio-generate-btn,
+.studio-preview-approve {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  color: var(--sk-on-accent);
+  border: none;
+  border-radius: 12px;
+  font-weight: 800;
+  box-shadow: 0 8px 22px var(--sk-accent-soft);
+}
+
+.studio-generate-btn:hover:not(:disabled),
+.studio-preview-approve:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.studio-style-card,
+.studio-font-card,
+.studio-story-card,
+.affiliate-sfx-card,
+.studio-scene-card,
+.studio-job {
+  background: var(--sk-surface);
+  border: 1px solid var(--sk-border);
+  border-radius: var(--sk-radius-md);
+  box-shadow: var(--sk-shadow-sm);
+  transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.studio-style-card:hover,
+.studio-font-card:hover,
+.studio-story-card:hover,
+.affiliate-sfx-card:hover {
+  border-color: var(--sk-accent);
+  transform: translateY(-1px);
+  box-shadow: var(--sk-shadow);
+}
+
+.studio-style-card.active,
+.studio-font-card.active,
+.studio-story-card.active,
+.affiliate-sfx-card.active {
+  border-color: var(--sk-accent);
+  box-shadow: 0 0 0 2px var(--sk-accent-soft), var(--sk-shadow-sm);
+}
+
+.studio-seg,
+.studio-font-mode,
+.studio-font-roles,
+.studio-style-filters {
+  gap: 6px;
+}
+
+.studio-seg-btn {
+  border-radius: 999px;
+  border: 1px solid var(--sk-border);
+  background: var(--sk-surface-2);
+  color: var(--sk-muted);
+  font-weight: 650;
+}
+
+.studio-seg-btn:hover {
+  border-color: var(--sk-accent);
+  color: var(--sk-accent);
+}
+
+.studio-seg-btn.active {
+  background: linear-gradient(120deg, var(--sk-accent), var(--sk-accent-2));
+  border-color: transparent;
+  color: var(--sk-on-accent);
+}
+
+.studio-media-img,
+.studio-media-video {
+  border-radius: var(--sk-radius-md);
+}
+
+.studio-job-status,
+.studio-scene-badge,
+.studio-font-rec-badge,
+.studio-font-role-badge {
+  border-radius: 999px;
+  font-weight: 750;
+}
+
+/* ---------- 11. Mobile (permukaan yang sama, tanpa lensa kaca) ---------- */
+.mobile-shell {
+  background: var(--sk-bg);
+  color: var(--sk-text);
+}
+
+.mobile-bottom-nav {
+  background: var(--sk-surface);
+  border-top: 1px solid var(--sk-border);
+  box-shadow: var(--sk-shadow-sm);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.mobile-nav-item {
+  color: var(--sk-muted);
+  border-radius: var(--sk-radius-md);
+  font-weight: 650;
+}
+
+.mobile-nav-item.active {
+  background: var(--sk-accent-soft);
+  color: var(--sk-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-card,
+  .studio-style-card,
+  .studio-font-card,
+  .studio-story-card,
+  .btn,
+  .mini-btn {
+    transition: none;
+  }
+}
+
+/* Input tanpa bingkai di dalam pill/komposer tidak ikut gaya input umum. */
+.wx-search-input,
+.group-chat-input,
+#cmd-palette-input,
+.composer-input-box textarea {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.wx-search-input:focus,
+.group-chat-input:focus,
+#cmd-palette-input:focus,
+.composer-input-box textarea:focus {
+  border: none;
+  box-shadow: none;
+  outline: none;
+}

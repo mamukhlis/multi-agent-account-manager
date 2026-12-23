@@ -58,14 +58,22 @@ if (typeof window !== "undefined") {
 import "./styles.css";
 import { bindStudioEvents, renderStudioStage } from "./studio";
 import { bindAffiliateEvents, renderAffiliateStage } from "./studio-affiliate";
-import { createCoalescedRenderer } from "./render-throttle";
 import {
-  attachLiquidLens,
-  animateModalMorphClose,
-  animateModalMorphOpen,
-  ensureGooFilter,
-  isLiquidPerfMode,
-} from "./liquid_glass";
+  ACCENT_PRESETS as THEME_ACCENT_PRESETS,
+  THEME_CHANGE_EVENT,
+  accentColors,
+  applyThemeToDocument,
+  effectiveTheme as themeEffectiveTheme,
+  getThemeModeSetting,
+  setAccentPreset,
+  setCustomAccent,
+  setThemeModeSetting,
+} from "./theme";
+// Redesain menyeluruh Studio Kita dimuat TERAKHIR agar menang cascade atas
+// styles.css (kaca cair lama) dan studio.css tanpa mengedit ribuan barisnya.
+import "./redesign.css";
+import { createCoalescedRenderer } from "./render-throttle";
+import { animateModalMorphClose } from "./liquid_glass";
 import {
   closeActiveExtensionModal,
   collectExtensionPreservedInputIds,
@@ -2328,9 +2336,10 @@ function collectDashboardAlertItems(state: ManagerSnapshot): Array<{
 
 const syncingMsgIds = new Set<string>();
 
-const THEME_STORAGE_KEY = "maam_theme_mode";
-const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-let themeMode: ThemeMode = loadSavedThemeMode();
+// Mode + aksen global: satu sumber kebenaran di theme.ts (dipakai shell,
+// Studio Utama, dan Studio Affiliate). Variabel lokal ini hanya cermin
+// untuk render; perubahan dari kontrol mana pun masuk lewat theme.ts.
+let themeMode: ThemeMode = getThemeModeSetting();
 let nativeLanguageUpdate = Promise.resolve();
 
 function syncNativeLanguage(): Promise<void> {
@@ -2342,28 +2351,13 @@ function syncNativeLanguage(): Promise<void> {
   return nativeLanguageUpdate;
 }
 
-function loadSavedThemeMode(): ThemeMode {
-  try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === "light" || raw === "dark" || raw === "system") {
-      return raw;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return "system";
-}
-
 function effectiveTheme(): "light" | "dark" {
-  if (themeMode === "system") {
-    return systemDarkQuery.matches ? "dark" : "light";
-  }
-  return themeMode;
+  return themeEffectiveTheme();
 }
 
 function applyTheme(): void {
   const effective = effectiveTheme();
-  document.documentElement.dataset.theme = effective;
+  applyThemeToDocument();
   void invoke("set_app_theme", {
     mode: themeMode,
     effectiveDark: effective === "dark",
@@ -2383,31 +2377,20 @@ function themeIcon(mode: ThemeMode): string {
 }
 
 function cycleThemeMode(): void {
-  themeMode = themeMode === "system" ? "light" : themeMode === "light" ? "dark" : "system";
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, themeMode);
-  } catch {
-    // ignore storage errors
-  }
-  applyTheme();
-  rerenderPreservingScroll();
+  // Listener THEME_CHANGE_EVENT di bawah yang menyinkronkan + render ulang.
+  setThemeModeSetting(
+    themeMode === "system" ? "light" : themeMode === "light" ? "dark" : "system"
+  );
 }
 
 applyTheme();
 
 const APPEARANCE_STORAGE_KEY = "maam_appearance_v1";
-const ACCENT_PRESETS: Array<{ label: string; color: string }> = [
-  { label: "紫罗兰", color: "#6d28d9" },
-  { label: "科技蓝", color: "#2563eb" },
-  { label: "青碧", color: "#0891b2" },
-  { label: "翠绿", color: "#10b981" },
-  { label: "暖橙", color: "#f97316" },
-  { label: "霓虹粉", color: "#ec4899" },
-  { label: "极简灰", color: "#64748b" },
-];
+const ACCENT_PRESETS: Array<{ label: string; color: string; id: string }> =
+  THEME_ACCENT_PRESETS.map((p) => ({ label: p.nameKey, color: p.accent, id: p.id }));
 
 const DEFAULT_APPEARANCE: AppearanceConfig = {
-  accent: "#2563eb",
+  accent: accentColors().accent,
   density: "comfortable",
   glassBlurPx: 28,
   reduceMotion: false,
@@ -2419,10 +2402,8 @@ function loadAppearanceConfig(): AppearanceConfig {
     const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_APPEARANCE };
     const parsed = JSON.parse(raw) as Partial<AppearanceConfig>;
-    const accent =
-      typeof parsed.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(parsed.accent.trim())
-        ? parsed.accent.trim()
-        : DEFAULT_APPEARANCE.accent;
+    // Aksen kanonis dari theme.ts (sudah termasuk migrasi pilihan lama).
+    const accent = accentColors().accent;
     const density: AppearanceDensity = parsed.density === "compact" ? "compact" : "comfortable";
     const glassBlurPx = Number.isFinite(Number(parsed.glassBlurPx))
       ? Math.max(0, Math.min(60, Math.round(Number(parsed.glassBlurPx))))
@@ -2435,43 +2416,36 @@ function loadAppearanceConfig(): AppearanceConfig {
       performanceMode: Boolean(parsed.performanceMode),
     };
   } catch {
-    return { ...DEFAULT_APPEARANCE };
+    return { ...DEFAULT_APPEARANCE, accent: accentColors().accent };
   }
 }
 
 let appearanceConfig: AppearanceConfig = loadAppearanceConfig();
 
-function darkenHex(hex: string, ratio = 0.14): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return hex;
-  const r = Math.max(0, Math.round(parseInt(clean.slice(0, 2), 16) * (1 - ratio)));
-  const g = Math.max(0, Math.round(parseInt(clean.slice(2, 4), 16) * (1 - ratio)));
-  const b = Math.max(0, Math.round(parseInt(clean.slice(4, 6), 16) * (1 - ratio)));
-  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
-}
-
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return `rgba(37, 99, 235, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
 function applyAppearance(): void {
   const rootEl = document.documentElement;
-  rootEl.style.setProperty("--primary", appearanceConfig.accent);
-  rootEl.style.setProperty("--primary-hover", darkenHex(appearanceConfig.accent, 0.14));
-  rootEl.style.setProperty("--primary-soft", hexToRgba(appearanceConfig.accent, 0.14));
-  rootEl.style.setProperty("--accent", appearanceConfig.accent);
+  applyThemeToDocument();
   rootEl.style.setProperty("--glass-blur", `${appearanceConfig.glassBlurPx}px`);
   rootEl.dataset.density = appearanceConfig.density;
   rootEl.dataset.reduceMotion = appearanceConfig.reduceMotion ? "true" : "false";
   rootEl.dataset.perfMode = appearanceConfig.performanceMode ? "true" : "false";
 }
 
-function updateAppearanceConfig(patch: Partial<AppearanceConfig>, rerender = true): void {
+function updateAppearanceConfig(
+  patch: Partial<AppearanceConfig>,
+  rerender = true,
+  silentTheme = false
+): void {
+  if (patch.accent) {
+    // Aksen ditulis lewat theme.ts agar shell + kedua studio ikut berubah.
+    // Preset dikenali dari warnanya; warna lain menjadi aksen custom.
+    const preset = THEME_ACCENT_PRESETS.find(
+      (p) => p.accent.toLowerCase() === patch.accent!.toLowerCase()
+    );
+    if (preset) setAccentPreset(preset.id, { silent: silentTheme });
+    else setCustomAccent(patch.accent, { silent: silentTheme });
+    patch = { ...patch, accent: accentColors().accent };
+  }
   appearanceConfig = {
     ...appearanceConfig,
     ...patch,
@@ -2493,12 +2467,16 @@ function updateAppearanceConfig(patch: Partial<AppearanceConfig>, rerender = tru
 
 applyAppearance();
 
-systemDarkQuery.addEventListener("change", () => {
-  if (themeMode === "system") {
-    applyTheme();
-    if (snapshot) {
-      rerenderPreservingScroll();
-    }
+// Perubahan tema/aksen dari kontrol mana pun (topbar, Pengaturan, hero
+// Studio) disiarkan theme.ts; shell menyinkronkan cermin lokal, tema
+// native, dan render di sini.
+window.addEventListener(THEME_CHANGE_EVENT, () => {
+  themeMode = getThemeModeSetting();
+  appearanceConfig = { ...appearanceConfig, accent: accentColors().accent };
+  applyTheme();
+  applyAppearance();
+  if (snapshot) {
+    rerenderPreservingScroll();
   }
 });
 
@@ -10285,13 +10263,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             })()}
           </div>
         </div>
-        <div class="notify-sound-row">
-          <span class="notify-sound-label">${tHtml("毛玻璃模糊强度")}</span>
-          <div class="notify-sound-controls">
-            <input id="appearance-blur-slider" class="notify-volume-slider" type="range" min="0" max="60" step="2" value="${appearanceConfig.glassBlurPx}" />
-            <span id="appearance-blur-val" class="notify-volume-pct">${appearanceConfig.glassBlurPx}px</span>
-          </div>
-        </div>
       </div>
       ${!isMobile && findRawSplitExtensionTab() ? `
       <div class="appearance-section">
@@ -17444,79 +17415,8 @@ function render(): void {
 
   bindEvents(snapshot, provider);
   if (!isMobilePlatform(snapshot.platform)) {
-    if (!isLiquidPerfMode()) ensureGooFilter();
-    attachLiquidLens(
-      document.querySelector<HTMLElement>(".wx-left-rail .wx-rail-nav"),
-      "rail-ai",
-      {
-        axis: "y",
-        goo: true,
-        itemSelector: ".wx-rail-btn",
-        activeSelector: ".wx-rail-btn.active",
-        iconSelector: ".wx-rail-icon",
-        onSelect: (el) => el.click(),
-      }
-    );
-    attachLiquidLens(
-      document.querySelector<HTMLElement>(".wx-split-right-rail .wx-rail-nav"),
-      "rail-social-split",
-      {
-        axis: "y",
-        goo: true,
-        itemSelector: ".wx-rail-btn",
-        activeSelector: ".wx-rail-btn.active",
-        iconSelector: ".wx-rail-icon",
-        onSelect: (el) => el.click(),
-      }
-    );
-    attachLiquidLens(
-      document.querySelector<HTMLElement>(".glass-seg-pill[data-lg-lens='theme-seg']"),
-      "theme-seg",
-      {
-        axis: "x",
-        goo: false,
-        itemSelector: ".glass-seg-btn",
-        activeSelector: ".glass-seg-btn.active",
-        onSelect: (el) => el.click(),
-      }
-    );
-    attachLiquidLens(document.querySelector<HTMLElement>(".settings-nav-col"), "settings-nav", {
-      axis: "y",
-      goo: false,
-      itemSelector: ".settings-nav-item",
-      activeSelector: ".settings-nav-item.active",
-      iconSelector: ".settings-nav-dot",
-      onSelect: (el) => el.click(),
-    });
-    if (shouldAnimateModal && modal.kind !== "none") {
-      const cardEl = document.querySelector<HTMLElement>(".wx-desktop > .inline-modal .modal-card");
-      animateModalMorphOpen(cardEl, lastModalTriggerRect);
-    }
-  } else {
-    attachLiquidLens(
-      document.querySelector<HTMLElement>(".mobile-bottom-nav"),
-      "mobile-bottom-nav",
-      {
-        axis: "x",
-        goo: false,
-        itemSelector: ".mobile-nav-item",
-        activeSelector: ".mobile-nav-item.active",
-        iconSelector: ".mobile-nav-icon",
-        onSelect: (el) => el.click(),
-      }
-    );
-    attachLiquidLens(
-      document.querySelector<HTMLElement>(".wx-chat-filter-bar.is-mobile"),
-      "mobile-filter-pills",
-      {
-        axis: "x",
-        goo: false,
-        magnify: false,
-        itemSelector: ".wx-chat-filter-pill",
-        activeSelector: ".wx-chat-filter-pill.active",
-        onSelect: (el) => el.click(),
-      }
-    );
+    // Redesain Studio Kita: lensa kaca cair dimatikan (tampilan dashboard
+    // bersih + lebih ringan); tombol-tombolnya memakai handler aslinya.
   }
   hydrateCachedMediaElements();
   if (accountInputSelection) {
@@ -28630,12 +28530,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     btn.addEventListener("click", () => {
       const m = btn.dataset.appearanceTheme as ThemeMode | undefined;
       if (!m || themeMode === m) return;
-      themeMode = m;
-      try {
-        localStorage.setItem(THEME_STORAGE_KEY, themeMode);
-      } catch {}
-      applyTheme();
-      rerenderPreservingScroll();
+      setThemeModeSetting(m);
     });
   });
   document.querySelectorAll<HTMLButtonElement>("[data-appearance-accent]").forEach((btn) => {
@@ -28647,7 +28542,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector<HTMLInputElement>("#appearance-custom-accent")?.addEventListener("input", (ev) => {
     const val = (ev.currentTarget as HTMLInputElement).value;
     if (/^#[0-9a-fA-F]{6}$/.test(val)) {
-      updateAppearanceConfig({ accent: val }, false);
+      updateAppearanceConfig({ accent: val }, false, true);
       document.querySelectorAll<HTMLElement>("[data-appearance-accent]").forEach((el) => {
         el.classList.remove("active");
         el.textContent = "";
