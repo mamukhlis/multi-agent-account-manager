@@ -57,6 +57,7 @@ if (typeof window !== "undefined") {
 }
 import "./styles.css";
 import { bindStudioEvents, renderStudioStage } from "./studio";
+import { bindAffiliateEvents, renderAffiliateStage } from "./studio-affiliate";
 import { createCoalescedRenderer } from "./render-throttle";
 import {
   attachLiquidLens,
@@ -3524,6 +3525,7 @@ function computeDesktopOverlayShouldHide(): boolean {
     modal.kind !== "none" ||
     hasActiveExtensionModal() ||
     desktopTab === "studio" ||
+    desktopTab === "affiliate" ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
     !isDesktopSplitLeftVisible()
   );
@@ -5057,9 +5059,10 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
         ${renderAppLogoSvg("glass-topbar-brand-img")}
         <span class="glass-topbar-title">${tHtml("叠号")}</span>
         <div class="lg-topbar-nav-chips">
-          <button class="lg-topbar-chip ${desktopTab === "studio" ? "active" : ""}" data-desktop-tab="studio" type="button">${escapeHtml(t("Studio"))}</button>
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
           <button class="lg-topbar-chip ${desktopTab === "notes" ? "active" : ""}" data-desktop-tab="notes" type="button">${tHtml("笔记本")}</button>
+          <button class="lg-topbar-chip ${desktopTab === "studio" ? "active" : ""}" data-desktop-tab="studio" type="button">${escapeHtml(t("Main Studio"))}</button>
+          <button class="lg-topbar-chip ${desktopTab === "affiliate" ? "active" : ""}" data-desktop-tab="affiliate" type="button">${escapeHtml(t("Studio Affiliate"))}</button>
           ${extTabsHtml}
           ${splitModeControlHtml}
         </div>
@@ -5967,7 +5970,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   let bodyHtml = "";
   if (extTab && extCtx) {
     bodyHtml = extTab.renderList(extCtx);
-  } else if (desktopTab === "chats" || desktopTab === "studio") {
+  } else if (desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate") {
     bodyHtml = renderDesktopChatsTab(state, desktopSearchQuery);
   } else if (desktopTab === "contacts") {
     bodyHtml = renderDesktopContactsTab(state, provider, desktopSearchQuery);
@@ -5979,7 +5982,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   const placeholder =
     extTab && extCtx
       ? t(extTab.searchPlaceholder(extCtx))
-      : desktopTab === "chats"
+      : desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate"
         ? t("搜索会话、AI 或群聊...")
         : desktopTab === "contacts"
           ? t("搜索平台、账号、代理...")
@@ -6368,6 +6371,9 @@ function renderDesktopStageArea(
 ): string {
   if (desktopTab === "studio") {
     return renderStudioStage(state);
+  }
+  if (desktopTab === "affiliate") {
+    return renderAffiliateStage(state);
   }
   const extTab = findDesktopExtensionTab(desktopTab);
   if (extTab) {
@@ -18057,6 +18063,12 @@ function bindGroupMessageRegionEvents(
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   bindStudioEvents(state, {
+    rerender: rerenderPreservingScroll,
+    applySnapshot: (next) => {
+      acceptSnapshot(next);
+    },
+  });
+  bindAffiliateEvents(state, {
     rerender: rerenderPreservingScroll,
     applySnapshot: (next) => {
       acceptSnapshot(next);

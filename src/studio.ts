@@ -46,7 +46,7 @@ import "./studio.css";
  * gagal diam-diam dan preview jatuh ke font stack sistem.
  */
 let fontLinkInjected = false;
-function ensureFontPreviewLoaded(): void {
+export function ensureFontPreviewLoaded(): void {
   if (fontLinkInjected || typeof document === "undefined") return;
   fontLinkInjected = true;
   const link = document.createElement("link");
@@ -61,7 +61,7 @@ export interface StudioHost {
   applySnapshot: (next: ManagerSnapshot) => void;
 }
 
-type StudioJobStatus =
+export type StudioJobStatus =
   | "mengirim"
   | "berjalan"
   | "menunggu_persetujuan"
@@ -118,8 +118,8 @@ interface ReferenceImage {
 
 const JOBS_STORAGE_KEY = "studio_kita_jobs_v1";
 const MAX_JOBS = 60;
-const RATIOS = ["9:16", "16:9", "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "21:9"] as const;
-const DURATIONS = [4, 6, 8, 10, 15, 20, 30, 45, 60, 75, 90] as const;
+export const RATIOS = ["9:16", "16:9", "1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "21:9"] as const;
+export const DURATIONS = [4, 6, 8, 10, 15, 20, 30, 45, 60, 75, 90] as const;
 
 let jobs: StudioJob[] = loadJobs();
 let selectedUuid = "";
@@ -245,12 +245,12 @@ function savePrefs(): void {
   }
 }
 
-function selectedFontPreset(): FontPreset {
+export function selectedFontPreset(): FontPreset {
   return fontPresetById(selectedFontPresetId);
 }
 
 /** Palet efektif: palet terpilih, dengan aksen custom bila Andro memilihnya. */
-function selectedFontPalette(): FontPalette {
+export function selectedFontPalette(): FontPalette {
   const base = fontPaletteById(selectedFontPaletteId);
   return customAccent ? { ...base, accent: customAccent } : base;
 }
@@ -319,9 +319,40 @@ function themeColors(): { accent: string; accent2: string; soft: string; onAccen
   };
 }
 
-function themeStyleAttr(): string {
+export function themeStyleAttr(): string {
   const c = themeColors();
   return `--studio-accent:${c.accent};--studio-accent-2:${c.accent2};--studio-accent-soft:${c.soft};--studio-on-accent:${c.onAccent}`;
+}
+
+/** Mode tema Studio saat ini (dipakai Studio Affiliate agar satu tema). */
+export function studioThemeMode(): "gelap" | "terang" {
+  return themeMode;
+}
+
+/** Mode font saat ini: rekomendasi Muse atau pilihan manual Andro. */
+export function studioFontMode(): "rekomendasi" | "manual" {
+  return fontMode;
+}
+
+/** Aksen custom font saat ini ("" = memakai palet). */
+export function studioCustomAccent(): string {
+  return customAccent;
+}
+
+/**
+ * Akun Muse Video 2.0 terpilih, dipakai bersama Studio Utama dan Studio
+ * Affiliate: pilihan akun di satu studio berlaku juga di studio lain.
+ */
+export function selectedAccountUuid(state: ManagerSnapshot): string {
+  const accounts = museAccounts(state);
+  if (!accounts.some((a) => a.uuid === selectedUuid)) {
+    selectedUuid = accounts[0]?.uuid ?? "";
+  }
+  return selectedUuid;
+}
+
+export function setSelectedAccountUuid(uuid: string): void {
+  selectedUuid = uuid;
 }
 
 /**
@@ -338,7 +369,7 @@ function applyShellAccent(): void {
 }
 
 /** Kontrol tema di hero: mode terang/gelap + swatch aksen + warna custom. */
-function themeControlsHtml(): string {
+export function themeControlsHtml(): string {
   const c = themeColors();
   return `
         <div class="studio-theme-controls" aria-label="${escapeHtml(t("Theme"))}">
@@ -451,16 +482,16 @@ function saveJobs(): void {
   }
 }
 
-function museAccounts(state: ManagerSnapshot): AccountRecord[] {
+export function museAccounts(state: ManagerSnapshot): AccountRecord[] {
   return state.accounts.filter((a) => a.providerId === "muse");
 }
 
-function accountDisplayName(acc: AccountRecord): string {
+export function accountDisplayName(acc: AccountRecord): string {
   const alias = (acc.alias ?? "").trim();
   return alias || t("Muse account");
 }
 
-function accountStatusText(acc: AccountRecord): string {
+export function accountStatusText(acc: AccountRecord): string {
   const parts: string[] = [];
   if (acc.authState === "authenticated") parts.push(t("Logged in"));
   else if (acc.authState === "logged_out") parts.push(t("Not logged in"));
@@ -481,7 +512,7 @@ const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif", "
  * bisa tiba sebagai kind "file"/"document" dengan ekstensi/mime video, dan
  * sebaliknya gambar .webp harus tetap dikenali sebagai gambar.
  */
-function effectiveMediaKind(m: GroupMediaAttachment): "video" | "image" | "other" {
+export function effectiveMediaKind(m: GroupMediaAttachment): "video" | "image" | "other" {
   const mime = (m.mimeType ?? "").toLowerCase();
   if (m.kind === "video" || mime.startsWith("video/")) return "video";
   const haystacks = [m.name ?? "", m.localPath ?? "", m.url ?? ""].map((v) =>
@@ -493,11 +524,11 @@ function effectiveMediaKind(m: GroupMediaAttachment): "video" | "image" | "other
   return "other";
 }
 
-function hasVideoMedia(media: GroupMediaAttachment[]): boolean {
+export function hasVideoMedia(media: GroupMediaAttachment[]): boolean {
   return media.some((m) => effectiveMediaKind(m) === "video");
 }
 
-function mergeMedia(
+export function mergeMedia(
   base: GroupMediaAttachment[],
   next: GroupMediaAttachment[]
 ): GroupMediaAttachment[] {
@@ -595,7 +626,10 @@ export function syncStudioJobs(state: ManagerSnapshot): void {
   if (changed) saveJobs();
 }
 
-function statusLabel(status: StudioJobStatus, job?: StudioJob): string {
+export function statusLabel(
+  status: StudioJobStatus,
+  job?: { media: GroupMediaAttachment[] }
+): string {
   switch (status) {
     case "mengirim":
       return t("Sending…");
@@ -616,7 +650,7 @@ function statusLabel(status: StudioJobStatus, job?: StudioJob): string {
   }
 }
 
-function mediaHtml(media: GroupMediaAttachment[]): string {
+export function mediaHtml(media: GroupMediaAttachment[]): string {
   const items = media.filter((m) => effectiveMediaKind(m) !== "other");
   if (items.length === 0) return "";
   return `<div class="studio-media-grid">${items
@@ -846,7 +880,7 @@ function fontPreviewHtml(preset: FontPreset, palette: FontPalette): string {
         </span>`;
 }
 
-function fontGridHtml(): string {
+function fontGridHtml(context: "utama" | "affiliate" = "utama"): string {
   const palette = selectedFontPalette();
   const rec = fontRecommendation();
   const list = FONT_PRESETS.filter(
@@ -865,14 +899,14 @@ function fontGridHtml(): string {
         <span class="studio-style-name">${escapeHtml(preset.name)}</span>
         <span class="studio-style-group">${escapeHtml(preset.font)} + ${escapeHtml(preset.supportFont)}</span>
         <span class="studio-font-roles">${preset.roles.map((r) => `<span class="studio-font-role-badge">${escapeHtml(fontRoleLabel(r))}</span>`).join("")}</span>
-        ${recommended ? `<span class="studio-font-rec-badge">${escapeHtml(selectedStyle() ? t("Recommended for {0}", selectedStyle()!.name) : t("Muse recommendation"))}</span>` : ""}
+        ${recommended ? `<span class="studio-font-rec-badge">${escapeHtml(context === "utama" && selectedStyle() ? t("Recommended for {0}", selectedStyle()!.name) : t("Muse recommendation"))}</span>` : ""}
         ${active ? `<span class="studio-style-check">${escapeHtml(t("Selected"))}</span>` : ""}
       </button>`;
     })
     .join("");
 }
 
-function fontPanelHtml(): string {
+export function fontPanelHtml(context: "utama" | "affiliate" = "utama"): string {
   const preset = selectedFontPreset();
   const palette = selectedFontPalette();
   const rec = fontRecommendation();
@@ -880,14 +914,16 @@ function fontPanelHtml(): string {
   return `
       <section class="studio-panel studio-font-panel">
         <h2 class="studio-title">${escapeHtml(t("Font Style"))}</h2>
-        <p class="studio-note studio-font-workflow">${escapeHtml(t("Workflow: pick the animation style first, then Muse recommends a matching font and color. You can change them anytime; your manual choice will not be overwritten."))}</p>
+        <p class="studio-note studio-font-workflow">${escapeHtml(context === "affiliate" ? t("This font package is used for on-screen text in the affiliate video (product name, price, call to action). You can change it anytime; your manual choice will not be overwritten.") : t("Workflow: pick the animation style first, then Muse recommends a matching font and color. You can change them anytime; your manual choice will not be overwritten."))}</p>
         <div class="studio-seg studio-font-mode" role="group" aria-label="${escapeHtml(t("Font Style"))}">
           <button class="studio-seg-btn ${fontMode === "rekomendasi" ? "active" : ""}" data-studio-font-mode="rekomendasi" type="button">${escapeHtml(t("Muse recommendation"))}</button>
           <button class="studio-seg-btn ${fontMode === "manual" ? "active" : ""}" data-studio-font-mode="manual" type="button">${escapeHtml(t("Pick my own"))}</button>
         </div>
         <div class="studio-model-status">${escapeHtml(
           fontMode === "rekomendasi"
-            ? t("Recommended for {0}: {1} · {2} — {3}", style?.name ?? t("Free / let the AI decide"), fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name, rec.reason)
+            ? context === "affiliate"
+              ? t("Muse recommendation: {0} · {1}", fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name)
+              : t("Recommended for {0}: {1} · {2} — {3}", style?.name ?? t("Free / let the AI decide"), fontPresetById(rec.presetId).name, fontPaletteById(rec.paletteId).name, rec.reason)
             : t("Your choice: {0} · {1}", preset.name, customAccent ? t("Custom color {0}", customAccent) : palette.name)
         )}</div>
         <div class="studio-seg studio-style-filters" role="group" aria-label="${escapeHtml(t("Font role"))}">
@@ -896,7 +932,7 @@ function fontPanelHtml(): string {
               `<button class="studio-seg-btn ${fontRoleFilter === r.id ? "active" : ""}" data-studio-font-role="${r.id}" type="button">${escapeHtml(t(r.labelKey))}</button>`
           ).join("")}
         </div>
-        <div class="studio-font-grid">${fontGridHtml()}</div>
+        <div class="studio-font-grid">${fontGridHtml(context)}</div>
         <label class="studio-label">${escapeHtml(t("Color preference"))}</label>
         <div class="studio-palette-row">
           ${FONT_PALETTES.map(
@@ -1002,9 +1038,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
   applyShellAccent();
   syncStudioJobs(state);
   const accounts = museAccounts(state);
-  if (!accounts.some((a) => a.uuid === selectedUuid)) {
-    selectedUuid = accounts[0]?.uuid ?? "";
-  }
+  selectedAccountUuid(state);
   const selected = accounts.find((a) => a.uuid === selectedUuid);
 
   const modelField =
@@ -1093,7 +1127,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
  * konsisten ke subtitle, title, lower-third, dan upper (source/credit).
  * Job lama tanpa data font memakai pilihan font saat ini.
  */
-function typographyLines(
+export function typographyLines(
   job: Pick<
     StudioJob,
     | "fontStyleName"

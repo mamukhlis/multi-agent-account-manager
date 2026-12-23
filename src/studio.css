@@ -993,3 +993,114 @@
 .studio-font-card { contain-intrinsic-size: auto 230px; }
 .studio-story-card { contain-intrinsic-size: auto 210px; }
 .studio-job { contain-intrinsic-size: auto 240px; }
+
+/* ===== Studio Affiliate: form | Hasil | panel samping Style Font =====
+   Memakai variabel --studio-* yang sama dengan Studio Utama, jadi tema
+   terang/gelap + warna aksen berlaku juga di sini. Di lebar sempit panel
+   samping turun ke bawah, lalu semuanya bertumpuk satu kolom. */
+.affiliate-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(300px, 380px);
+  gap: 16px;
+  padding: 16px;
+  align-items: start;
+}
+@media (max-width: 1280px) {
+  .affiliate-layout {
+    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  }
+  .affiliate-side {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 980px) {
+  .affiliate-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.affiliate-side .studio-panel {
+  margin: 0;
+}
+.affiliate-section-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  margin: 20px 0 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--studio-border);
+}
+.affiliate-attach-picker {
+  margin-top: 10px;
+}
+.affiliate-attach-preview {
+  margin-top: 10px;
+}
+.affiliate-attach-video {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--studio-media-bg);
+  flex: none;
+}
+.affiliate-note-input {
+  min-height: 64px;
+}
+.affiliate-sfx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.affiliate-sfx-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--studio-surface-2);
+  border: 2px solid var(--studio-border);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+.affiliate-sfx-card.active {
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  box-shadow: 0 0 0 1px var(--studio-accent);
+}
+.affiliate-sfx-pick {
+  border: 0;
+  background: transparent;
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.affiliate-sfx-check {
+  display: inline-block;
+  background: var(--studio-accent);
+  color: var(--studio-on-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.affiliate-sfx-play {
+  align-self: flex-start;
+  border: 1px solid var(--studio-border);
+  background: var(--studio-accent-soft);
+  color: var(--studio-text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 650;
+  border-radius: 999px;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+.affiliate-sfx-play:hover,
+.affiliate-sfx-play.playing {
+  border-color: var(--studio-accent);
+}
