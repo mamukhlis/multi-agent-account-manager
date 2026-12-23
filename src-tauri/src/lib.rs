@@ -28,6 +28,7 @@ mod site_adapters;
 mod storage;
 mod sync_bundle;
 mod updater;
+mod vps_workbench;
 mod welfare;
 
 use platform::ProxyTestResult;
@@ -3972,6 +3973,8 @@ pub fn run() {
       clear_account_data,
       reveal_downloaded_file,
       pick_download_directory,
+      vps_workbench::vps_list_machines,
+      vps_workbench::vps_render,
       switch_account,
       set_modal_active,
       set_ui_zoom,

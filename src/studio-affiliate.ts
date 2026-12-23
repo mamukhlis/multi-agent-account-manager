@@ -46,6 +46,7 @@ import {
   type StudioHost,
   type StudioJobStatus,
 } from "./studio";
+import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
 
 interface AffiliateJob {
   id: string;
@@ -331,6 +332,7 @@ function jobHtml(job: AffiliateJob): string {
       ${approvalHtml}
       ${reply}
       ${errorHtml}
+      ${vpsJobHtml("affiliate", job.id, job.media)}
       <div class="studio-job-ops">
         ${running && job.assistantMsgId ? `<button class="mini-link-btn" data-affiliate-cancel="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Stop"))}</button>` : ""}
         ${job.status === "belum_video" ? `<button class="mini-btn" data-affiliate-continue="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Continue into video"))}</button>` : ""}
@@ -525,7 +527,7 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
               : jobs.map(jobHtml).join("")
           }
         </section>
-        <div class="affiliate-side">${fontPanelHtml("affiliate")}</div>
+        <div class="affiliate-side">${fontPanelHtml("affiliate")}${vpsPanelHtml("affiliate")}</div>
       </div>
     </main>`;
 }
@@ -947,6 +949,7 @@ export function bindAffiliateEvents(state: ManagerSnapshot, host: StudioHost): v
       saveJobs();
       host.rerender();
     });
+  bindVpsEvents(root, "affiliate", host, (jobId) => jobs.find((j) => j.id === jobId)?.media);
 }
 
 async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void> {

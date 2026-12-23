@@ -1086,3 +1086,101 @@
 .affiliate-sfx-play.playing {
   border-color: var(--studio-accent);
 }
+
+/* ===== Meja Kerja VPS (panel bersama kedua studio) =====
+   Token global yang sama, permukaan solid tanpa blur tambahan (ringan RAM). */
+.studio-vps-wrap {
+  padding: 0 16px 16px;
+}
+.affiliate-side .vps-panel {
+  margin-top: 16px;
+}
+.vps-status {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid var(--studio-border);
+  border-radius: 999px;
+  padding: 4px 12px;
+  color: var(--studio-muted);
+  overflow-wrap: break-word;
+}
+.vps-status-ok {
+  background: var(--studio-accent-soft);
+  border-color: var(--studio-accent);
+  color: var(--studio-text);
+}
+.vps-panel-ops {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.vps-connect-btn {
+  background: linear-gradient(120deg, var(--studio-accent), var(--studio-accent-2));
+  color: var(--studio-on-accent);
+  border-color: transparent;
+  padding: 8px 16px;
+}
+.vps-connect-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.vps-panel-message {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.vps-job {
+  margin-top: 12px;
+  border-top: 1px solid var(--studio-border);
+  padding-top: 10px;
+}
+.vps-job-head {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--studio-muted);
+  margin-bottom: 8px;
+}
+.vps-job-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+.vps-recipe-select {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.vps-send-btn {
+  background: linear-gradient(120deg, var(--studio-accent), var(--studio-accent-2));
+  color: var(--studio-on-accent);
+  border-color: transparent;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+.vps-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.vps-text-input {
+  margin-top: 8px;
+}
+.vps-job-status {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.vps-job-ok {
+  color: var(--studio-text);
+}
+.vps-job-path {
+  color: var(--studio-muted);
+  font-size: 11.5px;
+  word-break: break-all;
+}

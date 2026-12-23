@@ -38,6 +38,7 @@ import {
   type StorytellingStyle,
 } from "./studio-storytelling";
 import { accentColors, effectiveTheme } from "./theme";
+import { bindVpsEvents, vpsJobHtml, vpsPanelHtml } from "./vps";
 import "./studio.css";
 
 /**
@@ -662,6 +663,7 @@ function jobHtml(job: StudioJob): string {
       ${approvalHtml}
       ${reply}
       ${errorHtml}
+      ${vpsJobHtml("utama", job.id, job.media)}
       <div class="studio-job-ops">
         ${running && job.assistantMsgId ? `<button class="mini-link-btn" data-studio-cancel="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Stop"))}</button>` : ""}
         ${job.status === "belum_video" ? `<button class="mini-btn" data-studio-continue="${escapeHtml(job.id)}" type="button">${escapeHtml(t("Continue into video"))}</button>` : ""}
@@ -1068,6 +1070,7 @@ export function renderStudioStage(state: ManagerSnapshot): string {
           }
         </section>
       </div>
+      <div class="studio-vps-wrap">${vpsPanelHtml("utama")}</div>
       <div class="studio-catalogs-wrap">${styleCatalogHtml()}${fontPanelHtml()}</div>
       <div class="studio-story-wrap">${storytellingPanelHtml()}</div>
     </main>`;
@@ -1439,6 +1442,7 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
     saveJobs();
     host.rerender();
   });
+  bindVpsEvents(root, "utama", host, (jobId) => jobs.find((j) => j.id === jobId)?.media);
 }
 
 async function generate(state: ManagerSnapshot, host: StudioHost): Promise<void> {
