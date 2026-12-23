@@ -1114,7 +1114,6 @@ input[type="range"] {
   box-shadow: var(--sk-shadow);
 }
 
-.studio-theme-controls,
 .studio-hero-stat {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;

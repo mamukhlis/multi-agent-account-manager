@@ -18,3 +18,15 @@ for (const [relativePath, base64] of Object.entries(data.files)) {
   count += 1;
 }
 console.log(`generate-app-icons: ${count} file icon ditulis ke src-tauri/icons`);
+
+// Ikon yang sama untuk di dalam aplikasi (logo top bar, modal akun, profil):
+// PNG 128x128 cukup tajam untuk tampil 30-44px di layar HiDPI dan ringan.
+// Ditulis ke public/ agar ikut terbundel Vite; file hasil generate ini
+// diabaikan git (lihat .gitignore) karena sumbernya app-icon-data.json.
+const inAppIcon = data.files["128x128.png"];
+if (inAppIcon) {
+  const target = join(root, "public", "logos", "studio-kita-icon.png");
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, Buffer.from(inAppIcon, "base64"));
+  console.log("generate-app-icons: public/logos/studio-kita-icon.png ditulis");
+}

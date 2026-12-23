@@ -41,7 +41,6 @@ import {
   studioCustomAccent,
   studioFontMode,
   studioThemeMode,
-  themeControlsHtml,
   themeStyleAttr,
   typographyLines,
   type StudioHost,
@@ -448,7 +447,6 @@ export function renderAffiliateStage(state: ManagerSnapshot): string {
               <h1 class="studio-hero-title">${escapeHtml(t("Studio Affiliate"))}</h1>
               <p class="studio-hero-sub">${escapeHtml(t("Clone the motion of a reference video; a human demonstrates your exact product."))}</p>
             </div>
-            ${themeControlsHtml()}
           </div>
           <div class="studio-hero-stats">
             ${stats

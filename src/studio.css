@@ -49,38 +49,13 @@
     linear-gradient(120deg, var(--studio-accent), var(--studio-accent-2));
   box-shadow: var(--studio-shadow);
 }
+/* Baris judul hero: hanya judul + subjudul di kiri (kontrol tema sudah
+   dihapus dari hero, cukup di Pengaturan). */
 .studio-hero-top {
-  display: flex; justify-content: space-between; align-items: flex-start;
-  gap: 16px; flex-wrap: wrap;
+  display: flex; align-items: flex-start;
 }
 .studio-hero-title { font-size: 26px; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
 .studio-hero-sub { margin: 4px 0 0; font-size: 13px; opacity: 0.88; }
-.studio-theme-controls {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 14px; padding: 10px 12px;
-  display: flex; flex-direction: column; gap: 8px;
-  backdrop-filter: blur(6px);
-}
-.studio-theme-row { display: flex; align-items: center; gap: 10px; }
-.studio-theme-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; min-width: 76px; }
-.studio-theme-mode { display: inline-flex; gap: 3px; background: rgba(0,0,0,0.22); border-radius: 999px; padding: 3px; }
-.studio-theme-mode-btn {
-  border: 0; background: transparent; color: #ffffff; font: inherit;
-  font-size: 12px; font-weight: 650; padding: 5px 14px; border-radius: 999px; cursor: pointer; opacity: 0.85;
-}
-.studio-theme-mode-btn.active { background: #ffffff; color: #17202b; opacity: 1; }
-.studio-theme-swatches { display: inline-flex; gap: 6px; align-items: center; }
-.studio-theme-swatch, .studio-theme-custom {
-  width: 26px; height: 26px; border-radius: 50%; cursor: pointer; padding: 0;
-  border: 2px solid rgba(255,255,255,0.55); display: inline-block; position: relative; flex: none;
-}
-.studio-theme-swatch.active, .studio-theme-custom.active {
-  border-color: #ffffff; box-shadow: 0 0 0 2px rgba(255,255,255,0.85);
-}
-.studio-theme-custom input[type="color"] {
-  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
-}
 .studio-hero-stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px; margin-top: 16px;
@@ -97,7 +72,6 @@
 .studio-hero-stat-sub { font-size: 12px; opacity: 0.88; overflow-wrap: break-word; }
 @media (max-width: 640px) {
   .studio-hero { padding: 16px; }
-  .studio-theme-label { min-width: 64px; }
 }
 /* Tombol kecil shell di dalam Studio ikut tema. */
 .studio-stage .mini-btn {

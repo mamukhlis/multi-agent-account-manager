@@ -2467,8 +2467,8 @@ function updateAppearanceConfig(
 
 applyAppearance();
 
-// Perubahan tema/aksen dari kontrol mana pun (topbar, Pengaturan, hero
-// Studio) disiarkan theme.ts; shell menyinkronkan cermin lokal, tema
+// Perubahan tema/aksen dari kontrol mana pun (topbar, Pengaturan)
+// disiarkan theme.ts; shell menyinkronkan cermin lokal, tema
 // native, dan render di sini.
 window.addEventListener(THEME_CHANGE_EVENT, () => {
   themeMode = getThemeModeSetting();
@@ -4673,8 +4673,12 @@ function renderProxyPoolIpSponsorPanel(): string {
   `;
 }
 
-function renderAppLogoSvg(className: string): string {
-  return `<svg class="${className}" viewBox="0 0 512 512" aria-label="${tHtml("叠号")}" role="img"><rect x="20" y="20" width="472" height="472" rx="112" fill="#1556E8"/><rect x="127" y="130" width="302" height="210" rx="36" fill="#65DED0"/><rect x="83" y="172" width="302" height="210" rx="36" fill="#F7FAFF"/><circle cx="234" cy="247" r="33" fill="#1556E8"/><path d="M 167 333 C 167 308 190 290 220 290 H 248 C 278 290 301 308 301 333 Q 301 342 292 342 H 176 Q 167 342 167 333 Z" fill="#1556E8"/></svg>`;
+// Ikon aplikasi Studio Kita (M lipat + siluet pengguna, biru Muse): aset
+// yang sama dengan ikon installer/taskbar. File PNG-nya digenerate saat
+// build dari scripts/app-icon-data.json oleh generate-app-icons.mjs ke
+// public/logos/, jadi tidak ada salinan gambar kedua yang bisa berbeda.
+function renderAppLogo(className: string): string {
+  return `<img class="${className}" src="/logos/studio-kita-icon.png" alt="${tHtml("叠号")}" draggable="false" />`;
 }
 
 function normalizeCloudProviderUi(provider?: CloudSyncProvider | null): "self_hosted" | "webdav" {
@@ -5034,7 +5038,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
   return `
     <header class="glass-topbar" data-wx-drag="1">
       <div class="glass-topbar-left" data-wx-drag="1">
-        ${renderAppLogoSvg("glass-topbar-brand-img")}
+        ${renderAppLogo("glass-topbar-brand-img")}
         <span class="glass-topbar-title">${tHtml("叠号")}</span>
         <div class="lg-topbar-nav-chips">
           <button class="lg-topbar-chip ${desktopTab === "contacts" ? "active" : ""}" data-desktop-tab="contacts" type="button">${tHtml("通讯录")}</button>
@@ -12721,7 +12725,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
           <div class="modal-card account-modal-card">
             <div class="account-modal-head">
-              ${renderAppLogoSvg("account-modal-logo")}
+              ${renderAppLogo("account-modal-logo")}
               <div class="account-modal-head-meta">
                 <div class="modal-title">${tHtml(isReg ? "注册叠号账号" : "登录叠号账号")}</div>
                 <div class="modal-desc">${tHtml(shouldShowProAccountUi(state) ? "四端通用账号，用于多端云同步、远程控制与 Pro 会员权益漫游" : "四端通用账号，用于多端云同步、远程控制与登录设备管理")}</div>
@@ -13804,7 +13808,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
           if (!loggedIn) {
             return `
               <button id="open-account-btn" class="me-profile-card is-clickable" type="button">
-                ${renderAppLogoSvg("me-profile-logo")}
+                ${renderAppLogo("me-profile-logo")}
                 <div class="me-profile-meta">
                   <div class="me-profile-name">${tHtml("登录 / 注册叠号账号")}</div>
                   <div class="me-profile-sub">${tHtml(showProUi ? "{0} 个账号 · {1} 个群聊 · 多端同步与会员权益" : "{0} 个账号 · {1} 个群聊 · 多端云同步与设备管理", state.accounts.length, state.groupChats.length)}</div>

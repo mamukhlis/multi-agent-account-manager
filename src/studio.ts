@@ -37,14 +37,7 @@ import {
   storytellingById,
   type StorytellingStyle,
 } from "./studio-storytelling";
-import {
-  ACCENT_PRESETS,
-  accentColors,
-  effectiveTheme,
-  setAccentPreset,
-  setCustomAccent,
-  setThemeModeSetting,
-} from "./theme";
+import { accentColors, effectiveTheme } from "./theme";
 import "./studio.css";
 
 /**
@@ -289,9 +282,10 @@ if (fontMode === "rekomendasi") applyFontRecommendation();
 
 /**
  * Tema tampilan: mode terang/gelap + warna aksen dari tema global
- * (theme.ts), berlaku ke seluruh aplikasi. Kontrol di hero Studio hanya
- * salah satu tempat mengubahnya; topbar dan Pengaturan mengubah hal yang
- * sama. Variabel --studio-* di bawah memetakan token global ke panel.
+ * (theme.ts), berlaku ke seluruh aplikasi. Pengaturannya ada di
+ * Pengaturan → Tampilan (dan segmen tema topbar); hero Studio tidak lagi
+ * membawa kontrol tema sendiri atas permintaan Andro. Variabel
+ * --studio-* di bawah memetakan token global ke panel.
  */
 
 /** Warna aksen efektif dari tema global. */
@@ -344,38 +338,10 @@ export function setSelectedAccountUuid(uuid: string): void {
   selectedUuid = uuid;
 }
 
-/** Kontrol tema di hero: mode terang/gelap + swatch aksen + warna custom. */
-export function themeControlsHtml(): string {
-  const c = themeColors();
-  const mode = themeMode();
-  const accentState = accentColors();
-  return `
-        <div class="studio-theme-controls" aria-label="${escapeHtml(t("Theme"))}">
-          <div class="studio-theme-row">
-            <span class="studio-theme-label">${escapeHtml(t("Theme"))}</span>
-            <div class="studio-theme-mode" role="group" aria-label="${escapeHtml(t("Theme"))}">
-              <button class="studio-theme-mode-btn ${mode === "terang" ? "active" : ""}" data-studio-theme-mode="terang" type="button" aria-pressed="${mode === "terang"}">${escapeHtml(t("Light"))}</button>
-              <button class="studio-theme-mode-btn ${mode === "gelap" ? "active" : ""}" data-studio-theme-mode="gelap" type="button" aria-pressed="${mode === "gelap"}">${escapeHtml(t("Dark"))}</button>
-            </div>
-          </div>
-          <div class="studio-theme-row">
-            <span class="studio-theme-label">${escapeHtml(t("Accent color"))}</span>
-            <div class="studio-theme-swatches">
-              ${ACCENT_PRESETS.map(
-                (a) => `<button class="studio-theme-swatch ${a.id === accentState.presetId && !accentState.customAccent ? "active" : ""}" data-studio-theme-accent="${a.id}" type="button" title="${escapeHtml(t(a.nameKey))}" aria-label="${escapeHtml(t(a.nameKey))}" aria-pressed="${a.id === accentState.presetId && !accentState.customAccent}" style="background:linear-gradient(135deg, ${a.accent}, ${a.accent2})"></button>`
-              ).join("")}
-              <label class="studio-theme-custom ${accentState.customAccent ? "active" : ""}" title="${escapeHtml(t("Custom accent color"))}" style="background:${escapeHtml(c.accent)}">
-                <input id="studio-theme-custom-color" type="color" value="${escapeHtml(c.accent)}" aria-label="${escapeHtml(t("Custom accent color"))}" />
-              </label>
-            </div>
-          </div>
-        </div>`;
-}
-
 /**
- * Header hero gradasi berisi ringkasan studio + kartu statistik kaca,
- * meniru kerangka dashboard referensi Andro. Kontrol tema tinggal di sini
- * agar mudah ditemukan; kontrol generate tetap di panel Buat Video.
+ * Header hero gradasi berisi judul studio + kartu statistik kaca,
+ * meniru kerangka dashboard referensi Andro. Kontrol tema tidak di sini
+ * lagi (cukup di Pengaturan); kontrol generate tetap di panel Buat Video.
  */
 function heroHtml(selected: AccountRecord | undefined): string {
   const style = selectedStyle();
@@ -408,7 +374,6 @@ function heroHtml(selected: AccountRecord | undefined): string {
             <h1 class="studio-hero-title">${escapeHtml(t("Studio Kita"))}</h1>
             <p class="studio-hero-sub">${escapeHtml(t("Faceless animation studio — pick an account, a style, and generate."))}</p>
           </div>
-          ${themeControlsHtml()}
         </div>
         <div class="studio-hero-stats">
           ${stats
@@ -1312,19 +1277,6 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
   });
   root.addEventListener("click", (ev) => {
     const target = ev.target as HTMLElement;
-    const themeModeBtn = target.closest<HTMLButtonElement>("[data-studio-theme-mode]");
-    if (themeModeBtn) {
-      // Tema global: seluruh aplikasi ikut berubah, bukan hanya Studio.
-      setThemeModeSetting(
-        themeModeBtn.dataset.studioThemeMode === "terang" ? "light" : "dark"
-      );
-      return;
-    }
-    const themeAccentBtn = target.closest<HTMLButtonElement>("[data-studio-theme-accent]");
-    if (themeAccentBtn) {
-      setAccentPreset(themeAccentBtn.dataset.studioThemeAccent ?? "biru");
-      return;
-    }
     const card = target.closest<HTMLButtonElement>("[data-studio-style]");
     if (card) {
       const name = card.dataset.studioStyle ?? "";
@@ -1402,16 +1354,6 @@ export function bindStudioEvents(state: ManagerSnapshot, host: StudioHost): void
       savePrefs();
       host.rerender();
     }
-  });
-
-  const themeCustomColor = root.querySelector<HTMLInputElement>("#studio-theme-custom-color");
-  themeCustomColor?.addEventListener("input", (ev) => {
-    // Senyap: variabel aksen global langsung berubah di seluruh aplikasi
-    // tanpa render ulang yang menutup pemilih warna sistem.
-    setCustomAccent((ev.currentTarget as HTMLInputElement).value, { silent: true });
-  });
-  themeCustomColor?.addEventListener("change", (ev) => {
-    setCustomAccent((ev.currentTarget as HTMLInputElement).value);
   });
 
   const customColor = root.querySelector<HTMLInputElement>("#studio-font-custom-color");
