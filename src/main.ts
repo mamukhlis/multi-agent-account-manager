@@ -58,6 +58,7 @@ if (typeof window !== "undefined") {
 import "./styles.css";
 import { bindStudioEvents, renderStudioStage } from "./studio";
 import { bindAffiliateEvents, renderAffiliateStage } from "./studio-affiliate";
+import { bindFaedahEvents, renderFaedahStage } from "./studio-faedah";
 import {
   ACCENT_PRESETS as THEME_ACCENT_PRESETS,
   THEME_CHANGE_EVENT,
@@ -3504,6 +3505,7 @@ function computeDesktopOverlayShouldHide(): boolean {
     hasActiveExtensionModal() ||
     desktopTab === "studio" ||
     desktopTab === "affiliate" ||
+    desktopTab === "faedah" ||
     Boolean(findDesktopExtensionTab(desktopTab)?.hidesNativeWebview) ||
     !isDesktopSplitLeftVisible()
   );
@@ -5045,6 +5047,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
           <button class="lg-topbar-chip ${desktopTab === "notes" ? "active" : ""}" data-desktop-tab="notes" type="button">${tHtml("笔记本")}</button>
           <button class="lg-topbar-chip ${desktopTab === "studio" ? "active" : ""}" data-desktop-tab="studio" type="button">${escapeHtml(t("Main Studio"))}</button>
           <button class="lg-topbar-chip ${desktopTab === "affiliate" ? "active" : ""}" data-desktop-tab="affiliate" type="button">${escapeHtml(t("Studio Affiliate"))}</button>
+          <button class="lg-topbar-chip ${desktopTab === "faedah" ? "active" : ""}" data-desktop-tab="faedah" type="button">${escapeHtml(t("Studio Faedah"))}</button>
           ${extTabsHtml}
           ${splitModeControlHtml}
         </div>
@@ -5952,7 +5955,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   let bodyHtml = "";
   if (extTab && extCtx) {
     bodyHtml = extTab.renderList(extCtx);
-  } else if (desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate") {
+  } else if (desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate" || desktopTab === "faedah") {
     bodyHtml = renderDesktopChatsTab(state, desktopSearchQuery);
   } else if (desktopTab === "contacts") {
     bodyHtml = renderDesktopContactsTab(state, provider, desktopSearchQuery);
@@ -5964,7 +5967,7 @@ function renderDesktopMiddleColumn(state: ManagerSnapshot, provider: ProviderInf
   const placeholder =
     extTab && extCtx
       ? t(extTab.searchPlaceholder(extCtx))
-      : desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate"
+      : desktopTab === "chats" || desktopTab === "studio" || desktopTab === "affiliate" || desktopTab === "faedah"
         ? t("搜索会话、AI 或群聊...")
         : desktopTab === "contacts"
           ? t("搜索平台、账号、代理...")
@@ -6356,6 +6359,9 @@ function renderDesktopStageArea(
   }
   if (desktopTab === "affiliate") {
     return renderAffiliateStage(state);
+  }
+  if (desktopTab === "faedah") {
+    return renderFaedahStage(state);
   }
   const extTab = findDesktopExtensionTab(desktopTab);
   if (extTab) {
@@ -17973,6 +17979,12 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     },
   });
   bindAffiliateEvents(state, {
+    rerender: rerenderPreservingScroll,
+    applySnapshot: (next) => {
+      acceptSnapshot(next);
+    },
+  });
+  bindFaedahEvents(state, {
     rerender: rerenderPreservingScroll,
     applySnapshot: (next) => {
       acceptSnapshot(next);

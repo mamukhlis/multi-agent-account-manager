@@ -4,6 +4,7 @@ mod browser_bridge;
 mod desktop_tools;
 mod doc_extract;
 mod extensions;
+mod faedah_render;
 mod group_orchestrator;
 mod group_transport;
 #[cfg(desktop)]
@@ -3976,6 +3977,8 @@ pub fn run() {
       pick_download_directory,
       vps_workbench::vps_list_machines,
       vps_workbench::vps_render,
+      faedah_render::faedah_render_final,
+      faedah_render::faedah_verify_captions,
       arbo_tts::arbo_tts_status,
       arbo_tts::arbo_tts_preview,
       switch_account,

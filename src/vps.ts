@@ -12,7 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { escapeHtml, t } from "./i18n";
 import type { GroupMediaAttachment } from "./types";
 
-export type VpsScope = "utama" | "affiliate";
+export type VpsScope = "utama" | "affiliate" | "faedah";
 
 export interface VpsMachine {
   id: string;
@@ -93,6 +93,10 @@ function savePrefs(): void {
   } catch {
     // Abaikan: koneksi tetap berlaku selama aplikasi terbuka.
   }
+}
+
+export function vpsConnection(): { apiKey: string; machineId: string; machineName: string } {
+  return { ...prefs };
 }
 
 export function vpsConnected(): boolean {

@@ -170,6 +170,8 @@ const APP_COMMANDS: &[&str] = &[
   "stop_group_relay",
   "vps_list_machines",
   "vps_render",
+  "faedah_render_final",
+  "faedah_verify_captions",
   "arbo_tts_status",
   "arbo_tts_preview",
 ];

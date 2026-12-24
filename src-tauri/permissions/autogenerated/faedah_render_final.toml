@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-faedah-render-final"
+description = "Enables the faedah_render_final command without any pre-configured scope."
+commands.allow = ["faedah_render_final"]
+
+[[permission]]
+identifier = "deny-faedah-render-final"
+description = "Denies the faedah_render_final command without any pre-configured scope."
+commands.deny = ["faedah_render_final"]

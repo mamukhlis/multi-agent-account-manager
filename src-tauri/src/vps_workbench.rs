@@ -19,9 +19,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 const API_BASE: &str = "https://api.instabox.sh";
-const MAX_SOURCE_BYTES: u64 = 500 * 1024 * 1024;
-const WORK_ROOT: &str = "/data/home/studio-kita-kerja";
-const FONT_FILE: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
+pub(crate) const MAX_SOURCE_BYTES: u64 = 500 * 1024 * 1024;
+pub(crate) const WORK_ROOT: &str = "/data/home/studio-kita-kerja";
+pub(crate) const FONT_FILE: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf";
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -60,14 +60,14 @@ pub struct VpsRenderRequest {
     pub text: Option<String>,
 }
 
-fn http_client() -> Result<reqwest::Client, String> {
+pub(crate) fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| format!("Gagal menyiapkan koneksi internet: {e}"))
 }
 
-fn clean_api_key(api_key: &str) -> Result<String, String> {
+pub(crate) fn clean_api_key(api_key: &str) -> Result<String, String> {
     let key = api_key.trim();
     if key.is_empty() {
         return Err("API key InstaBox belum diisi. Tempel API key di panel Meja Kerja VPS dulu.".to_string());
@@ -75,7 +75,7 @@ fn clean_api_key(api_key: &str) -> Result<String, String> {
     Ok(key.to_string())
 }
 
-fn validate_machine_id(machine_id: &str) -> Result<String, String> {
+pub(crate) fn validate_machine_id(machine_id: &str) -> Result<String, String> {
     let id = machine_id.trim();
     let valid = id.len() > 2
         && id.starts_with("m_")
@@ -222,7 +222,7 @@ async fn get_machine(
 }
 
 /// Bangunkan mesin bila belum running, tunggu sampai siap (maks ~90 detik).
-async fn ensure_running(
+pub(crate) async fn ensure_running(
     client: &reqwest::Client,
     api_key: &str,
     machine_id: &str,
@@ -265,13 +265,13 @@ async fn ensure_running(
     }
 }
 
-struct ExecOutput {
-    stdout: String,
-    stderr: String,
-    exit_code: i64,
+pub(crate) struct ExecOutput {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: i64,
 }
 
-async fn exec(
+pub(crate) async fn exec(
     client: &reqwest::Client,
     api_key: &str,
     machine_id: &str,
@@ -307,7 +307,7 @@ async fn exec(
     })
 }
 
-async fn upload_file(
+pub(crate) async fn upload_file(
     client: &reqwest::Client,
     api_key: &str,
     machine_id: &str,
@@ -332,7 +332,7 @@ async fn upload_file(
     Ok(())
 }
 
-async fn download_file(
+pub(crate) async fn download_file(
     client: &reqwest::Client,
     api_key: &str,
     machine_id: &str,
@@ -367,12 +367,15 @@ async fn download_file(
 
 /// Ambil byte sumber: file lokal bila ada, selain itu unduh dari URL http/https.
 async fn load_source(req: &VpsRenderRequest) -> Result<Vec<u8>, String> {
-    if let Some(path) = req
-        .source_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-    {
+    load_source_bytes(req.source_path.as_deref(), req.source_url.as_deref()).await
+}
+
+/// Versi umum load_source untuk dipakai modul lain (Studio Faedah).
+pub(crate) async fn load_source_bytes(
+    source_path: Option<&str>,
+    source_url: Option<&str>,
+) -> Result<Vec<u8>, String> {
+    if let Some(path) = source_path.map(str::trim).filter(|p| !p.is_empty()) {
         let meta = tokio::fs::metadata(path).await;
         if let Ok(meta) = meta {
             if meta.is_file() {
@@ -389,11 +392,7 @@ async fn load_source(req: &VpsRenderRequest) -> Result<Vec<u8>, String> {
         }
         // File lokal tidak ada: lanjut coba URL bila tersedia.
     }
-    let url = req
-        .source_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|u| !u.is_empty())
+    let url = source_url.map(str::trim).filter(|u| !u.is_empty())
         .ok_or_else(|| {
             "Video sumber tidak ditemukan (tidak ada file lokal maupun tautan).".to_string()
         })?;
@@ -439,7 +438,7 @@ async fn load_source(req: &VpsRenderRequest) -> Result<Vec<u8>, String> {
 }
 
 /// Ekstensi aman untuk file sumber di VPS, dari nama sumber (daftar tetap).
-fn source_extension(source_name: Option<&str>) -> &'static str {
+pub(crate) fn source_extension(source_name: Option<&str>) -> &'static str {
     let name = source_name.unwrap_or("").to_lowercase();
     for ext in ["mp4", "webm", "mov", "m4v", "mkv", "avi"] {
         if name.ends_with(&format!(".{ext}")) {
@@ -706,7 +705,7 @@ async fn render_on_vps(
     Ok(bytes)
 }
 
-fn tail(text: &str, max_chars: usize) -> String {
+pub(crate) fn tail(text: &str, max_chars: usize) -> String {
     let trimmed = text.trim();
     let count = trimmed.chars().count();
     if count <= max_chars {

@@ -547,7 +547,8 @@ function storedSeedJobs(storageKey: string): SeedJob[] {
 export function ensureReadinessSeeded(): void {
   seedReadinessFromJobs(
     storedSeedJobs(JOBS_STORAGE_KEY),
-    storedSeedJobs("studio_affiliate_jobs_v1")
+    storedSeedJobs("studio_affiliate_jobs_v1"),
+    storedSeedJobs("studio_faedah_jobs_v1")
   );
 }
 

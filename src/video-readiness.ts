@@ -10,7 +10,7 @@
 import { t } from "./i18n";
 
 export type VideoOutcome = "video" | "ditolak" | "gagal";
-export type ReadinessSource = "utama" | "affiliate";
+export type ReadinessSource = "utama" | "affiliate" | "faedah";
 export type ReadinessLevel = "siap" | "coba" | "ragu" | "habis";
 
 export interface ReadinessEvent {
@@ -384,7 +384,8 @@ export function observeJobOutcome(
  */
 export function seedReadinessFromJobs(
   utamaJobs: SeedJob[],
-  affiliateJobs: SeedJob[]
+  affiliateJobs: SeedJob[],
+  faedahJobs: SeedJob[] = []
 ): void {
   const s = loadStore();
   if (s.seeded) return;
@@ -405,4 +406,5 @@ export function seedReadinessFromJobs(
   };
   seed(utamaJobs, "utama");
   seed(affiliateJobs, "affiliate");
+  seed(faedahJobs, "faedah");
 }
